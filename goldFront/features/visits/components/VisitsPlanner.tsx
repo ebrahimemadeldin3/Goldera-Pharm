@@ -136,10 +136,7 @@ function VisitCalendarDayButton({
   const rawStatusDots = statusDotsByDate.get(dateKey) ?? [];
   const statusDots = rawStatusDots;
 
-  const todayStart = useMemo(() => {
-    const now = new Date();
-    return new Date(now.getFullYear(), now.getMonth(), now.getDate());
-  }, []);
+  const todayStart = useMemo(() => getSaudiCalendarDate(new Date()), []);
 
   const dayStart = useMemo(() => {
     return new Date(
@@ -241,12 +238,22 @@ export default function VisitsPlanner({
   );
   const [mode, setMode] = useState<VisitMode>("day");
   const [selected, setSelected] = useState<Date>(
-    () => selectedDateFromUrl ?? new Date(),
+    () => selectedDateFromUrl ?? getSaudiCalendarDate(new Date()),
   );
   const [calendarMonth, setCalendarMonth] = useState<Date>(() =>
-    startOfMonth(selectedDateFromUrl ?? new Date()),
+    startOfMonth(selectedDateFromUrl ?? getSaudiCalendarDate(new Date())),
   );
   const [monthMotion, setMonthMotion] = useState<MonthMotion>("next");
+  // The planner stays mounted when a visit is saved and the URL changes to
+  // ?date=YYYY-MM-DD, so follow the param instead of reading it only once.
+  const [appliedDateParam, setAppliedDateParam] = useState(selectedDateParam);
+  if (selectedDateParam !== appliedDateParam) {
+    setAppliedDateParam(selectedDateParam);
+    if (selectedDateFromUrl) {
+      setSelected(selectedDateFromUrl);
+      setCalendarMonth(startOfMonth(selectedDateFromUrl));
+    }
+  }
   const [searchQuery, setSearchQuery] = useState<string>("");
   const [selectedRepId, setSelectedRepId] = useState<string>(ALL_FILTER);
   const [statusFilter, setStatusFilter] = useState<StatusFilter>(ALL_FILTER);
@@ -323,7 +330,7 @@ export default function VisitsPlanner({
   }, [getAssignedRepId, getAssignedRepName, medicalReps, normalizedVisits]);
 
   const dateFilterRange = useMemo(() => {
-    const today = new Date();
+    const today = getSaudiCalendarDate(new Date());
 
     if (dateFilterPreset === "today") {
       return { start: startOfDay(today), end: dateAtEndOfDay(today) };
@@ -450,7 +457,7 @@ export default function VisitsPlanner({
     }
 
     if (value === "today") {
-      selectDate(new Date());
+      selectDate(getSaudiCalendarDate(new Date()));
     }
   }
 
@@ -504,12 +511,7 @@ export default function VisitsPlanner({
         nextDate.getMonth(),
         nextDate.getDate(),
       );
-      const now = new Date();
-      const todayStart = new Date(
-        now.getFullYear(),
-        now.getMonth(),
-        now.getDate(),
-      );
+      const todayStart = getSaudiCalendarDate(new Date());
       if (nextStart < todayStart) {
         return; // Prevent selecting past dates
       }
@@ -974,13 +976,7 @@ export default function VisitsPlanner({
               onSelect={(d) => d && selectDate(d)}
               disabled={
                 isRep
-                  ? {
-                      before: new Date(
-                        new Date().getFullYear(),
-                        new Date().getMonth(),
-                        new Date().getDate(),
-                      ),
-                    }
+                  ? { before: getSaudiCalendarDate(new Date()) }
                   : undefined
               }
               className={cn(

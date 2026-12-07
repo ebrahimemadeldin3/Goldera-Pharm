@@ -1,3 +1,4 @@
+import { getSaudiCalendarDate } from "@/lib/utils";
 import { Visit } from "../types/ui";
 
 export type VisitStats = {
@@ -10,8 +11,10 @@ export type VisitStats = {
  * Calculate visit statistics from visits array
  */
 export function calculateVisitStats(visits: Visit[] = []): VisitStats {
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
+  // "Today" is the Asia/Riyadh calendar day, not the browser/server clock.
+  // Visit.date is also a Riyadh calendar day (see transformVisitApiResponse),
+  // so both sides are local-midnight dates for the same calendar day.
+  const today = getSaudiCalendarDate(new Date());
 
   if (visits.length === 0) {
     return {

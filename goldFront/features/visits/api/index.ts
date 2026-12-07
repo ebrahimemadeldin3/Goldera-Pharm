@@ -263,6 +263,8 @@ export async function getAvailableManagersAction(): Promise<{
 
 export async function createHistoricalVisitAction(payload: {
   doctorId: string;
+  /** Required when a MANAGER records the visit on behalf of one of their reps. */
+  medicalRepId?: string;
   date: Date;
   time: string;
   duration: string;

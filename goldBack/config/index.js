@@ -13,6 +13,16 @@ const JWT_ACCESS_EXPIRE_TIME = process.env.JWT_ACCESS_EXPIRE_TIME || "";
 const CLOUDINARY_CLOUD_NAME = process.env.CLOUDINARY_CLOUD_NAME;
 const CLOUDINARY_API_KEY = process.env.CLOUDINARY_API_KEY;
 const CLOUDINARY_API_SECRET = process.env.CLOUDINARY_API_SECRET;
+// How many days back a MANAGER may log a past visit for a rep.
+// Unset / empty / invalid / <= 0 means "unlimited". Does not affect reps.
+const parsedMaxBackdateDays = Number.parseInt(
+  process.env.MAX_BACKDATE_DAYS ?? "",
+  10,
+);
+const MAX_BACKDATE_DAYS =
+  Number.isInteger(parsedMaxBackdateDays) && parsedMaxBackdateDays > 0
+    ? parsedMaxBackdateDays
+    : null;
 
 export {
   PORT,
@@ -26,4 +36,5 @@ export {
   CLOUDINARY_CLOUD_NAME,
   CLOUDINARY_API_KEY,
   CLOUDINARY_API_SECRET,
+  MAX_BACKDATE_DAYS,
 };

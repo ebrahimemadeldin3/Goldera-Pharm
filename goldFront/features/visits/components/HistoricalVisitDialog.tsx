@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useMemo, useState } from "react";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { Calendar } from "@/components/ui/calendar";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -40,6 +40,8 @@ import {
   getAvailableManagersAction,
 } from "@/features/visits/api";
 import type { DoctorApiResponse } from "@/features/doctors/lib/types/api";
+import type { User } from "@/features/team/lib/types";
+import type { UserRole } from "@/lib/types";
 
 const SAUDI_TIME_ZONE = "Asia/Riyadh";
 
@@ -47,6 +49,10 @@ interface HistoricalVisitDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   doctors: DoctorApiResponse[];
+  /** Defaults to MEDICAL_REP (own visits). MANAGER records on behalf of a rep. */
+  role?: UserRole;
+  /** Reps the manager can record a visit for (required when role is MANAGER). */
+  medicalReps?: User[];
 }
 
 function getCurrentSaudiDateAndTime(): { dateKey: string; time: string } {
@@ -76,8 +82,13 @@ export default function HistoricalVisitDialog({
   open,
   onOpenChange,
   doctors,
+  role = "MEDICAL_REP",
+  medicalReps = [],
 }: HistoricalVisitDialogProps) {
   const router = useRouter();
+  const pathname = usePathname();
+  const isManager = role === "MANAGER";
+  const [medicalRepId, setMedicalRepId] = useState("");
   const [doctorId, setDoctorId] = useState("");
   const [visitDate, setVisitDate] = useState<Date | undefined>(() => new Date());
   const [time, setTime] = useState("09:00");
@@ -122,6 +133,10 @@ export default function HistoricalVisitDialog({
     if (isSubmitting) return;
     setErrorMessage(null);
 
+    if (isManager && !medicalRepId) {
+      setErrorMessage("Please select the medical rep this visit belongs to.");
+      return;
+    }
     if (!doctorId) {
       setErrorMessage("Please select a doctor.");
       return;
@@ -170,6 +185,7 @@ export default function HistoricalVisitDialog({
     setIsSubmitting(true);
     try {
       const result = await createHistoricalVisitAction({
+        ...(isManager ? { medicalRepId } : {}),
         doctorId,
         date: visitDate,
         time,
@@ -194,6 +210,11 @@ export default function HistoricalVisitDialog({
 
       toast.success("Historical visit recorded successfully.");
       onOpenChange(false);
+      if (isManager && pathname) {
+        // Re-render the server page with fresh visits/stats and move the
+        // calendar to the saved day.
+        router.push(`${pathname}?date=${formatDateOnly(visitDate)}`);
+      }
       router.refresh();
     } finally {
       setIsSubmitting(false);
@@ -209,7 +230,11 @@ export default function HistoricalVisitDialog({
         if (!isSubmitting) onOpenChange(nextOpen);
       }}
       title="Add Visit"
-      description="Record a visit that has already taken place."
+      description={
+        isManager
+          ? "Record a past visit on behalf of one of your medical reps."
+          : "Record a visit that has already taken place."
+      }
       closeLabel="Close Add Visit dialog"
     >
       <form onSubmit={handleSubmit} className="space-y-5 p-4 sm:p-6">
@@ -220,8 +245,9 @@ export default function HistoricalVisitDialog({
               Record a visit that has already taken place.
             </p>
             <p className="mt-0.5 text-emerald-800/80">
-              This saves the completed visit and its report directly to your
-              history without scheduling a future reminder.
+              {isManager
+                ? "This saves the completed visit and its report directly to the selected rep's history without scheduling a future reminder."
+                : "This saves the completed visit and its report directly to your history without scheduling a future reminder."}
             </p>
           </div>
         </div>
@@ -236,6 +262,31 @@ export default function HistoricalVisitDialog({
         )}
 
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          {isManager && (
+            <div className="space-y-1.5 sm:col-span-2">
+              <Label htmlFor="hist-rep">Medical Rep *</Label>
+              <Select value={medicalRepId} onValueChange={setMedicalRepId}>
+                <SelectTrigger id="hist-rep" className="w-full">
+                  <Users className="mr-2 size-4 text-slate-400" />
+                  <SelectValue
+                    placeholder={
+                      medicalReps.length === 0
+                        ? "No medical reps available"
+                        : "Select medical rep"
+                    }
+                  />
+                </SelectTrigger>
+                <SelectContent className="max-h-72">
+                  {medicalReps.map((rep) => (
+                    <SelectItem key={rep.id} value={rep.id}>
+                      {rep.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          )}
+
           <div className="space-y-1.5 sm:col-span-2">
             <Label htmlFor="hist-doctor">Doctor *</Label>
             <Select value={doctorId} onValueChange={setDoctorId}>

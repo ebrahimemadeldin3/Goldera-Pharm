@@ -25,6 +25,8 @@ import { toast } from "@/lib/utils/toast";
 
 type VisitsHeaderProps = {
   role: UserRole;
+  /** Reps already loaded by the page; used by the manager's "Add Visit" form. */
+  pageMedicalReps?: User[];
   stats: {
     total: number;
     completed: number;
@@ -96,7 +98,11 @@ function VisitSummaryCard({
   );
 }
 
-export default function VisitsHeader({ role, stats }: VisitsHeaderProps) {
+export default function VisitsHeader({
+  role,
+  stats,
+  pageMedicalReps = [],
+}: VisitsHeaderProps) {
   const [dialogOpen, setDialogOpen] = useState(false);
   const [historicalDialogOpen, setHistoricalDialogOpen] = useState(false);
   const [isLoadingDialogData, setIsLoadingDialogData] = useState(false);
@@ -342,7 +348,22 @@ export default function VisitsHeader({ role, stats }: VisitsHeaderProps) {
               </p>
             </div>
 
-            <div className="w-full shrink-0 sm:w-auto">
+            <div className="flex w-full shrink-0 flex-col gap-2 sm:w-auto sm:flex-row">
+              {isManager && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={openHistoricalVisitDialog}
+                  disabled={isLoadingDialogData}
+                  className="h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-[11px] border-[#DDE3EE] bg-white px-5 text-sm font-semibold text-[#182033] hover:bg-[#F9FAFB] disabled:pointer-events-none disabled:opacity-50 sm:w-auto"
+                >
+                  <History
+                    className="h-4 w-4 text-[#C9A44C]"
+                    aria-hidden="true"
+                  />
+                  {isLoadingDialogData ? "Loading..." : "Add Visit"}
+                </Button>
+              )}
               <Button
                 type="button"
                 onClick={openAddVisitDialog}
@@ -406,6 +427,8 @@ export default function VisitsHeader({ role, stats }: VisitsHeaderProps) {
           open={historicalDialogOpen}
           onOpenChange={setHistoricalDialogOpen}
           doctors={doctors}
+          role={isManager ? "MANAGER" : "MEDICAL_REP"}
+          medicalReps={pageMedicalReps}
         />
       )}
     </>

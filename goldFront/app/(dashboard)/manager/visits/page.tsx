@@ -39,7 +39,11 @@ export default async function Page() {
 
   return (
     <PageContainer className="min-h-[calc(100vh-80px)] overflow-x-hidden bg-[#F6F8FB]">
-      <VisitsHeader role="MANAGER" stats={stats} />
+      <VisitsHeader
+        role="MANAGER"
+        stats={stats}
+        pageMedicalReps={medicalReps}
+      />
       <div className="mt-6">
         <VisitsPlanner
           visits={visits || []}

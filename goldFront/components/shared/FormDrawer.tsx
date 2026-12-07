@@ -75,17 +75,14 @@ export function FormDrawer({
   footerClassName,
   closeLabel,
 }: FormDrawerProps) {
-  const titleId = `${title.toLowerCase().replace(/[^a-z0-9]+/g, "-")}-drawer-title`;
-  const descriptionId = description ? `${titleId}-description` : undefined;
-
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
       {trigger && <SheetTrigger asChild>{trigger}</SheetTrigger>}
       <SheetContent
         side="right"
         hideCloseButton
-        aria-labelledby={titleId}
-        aria-describedby={descriptionId}
+        // Radix links Title/Description automatically; opt out when there is no description.
+        {...(description ? {} : { "aria-describedby": undefined })}
         overlayClassName="gp-form-drawer-overlay"
         className={cn(
           "gp-form-drawer border-gp-border-default shadow-gp-dialog !h-[100dvh] !w-full gap-0 overflow-hidden border-l bg-white p-0",
@@ -113,14 +110,12 @@ export function FormDrawer({
                   </p>
                 )}
                 <SheetTitle
-                  id={titleId}
                   className="text-gp-navy-900 text-xl leading-7 font-semibold"
                 >
                   {title}
                 </SheetTitle>
                 {description && (
                   <SheetDescription
-                    id={descriptionId}
                     className="text-gp-text-muted mt-1 max-w-[460px] text-sm leading-6 font-medium"
                   >
                     {description}

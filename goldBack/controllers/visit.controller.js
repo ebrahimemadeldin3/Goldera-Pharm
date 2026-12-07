@@ -9,8 +9,12 @@ import {
   userScope,
   canManageUser,
 } from "../utils/validation.js";
+import { MAX_BACKDATE_DAYS } from "../config/index.js";
 import {
+  assertManagerRepForHistoricalVisit,
   assertPastOrCurrentSaudiDateTime,
+  assertVisitReschedulable,
+  assertWithinBackdateLimit,
   buildVisitReportDateFilter,
   validateCompanionSelection,
   validateVisitDuration,
@@ -171,24 +175,30 @@ const addHistoricalVisit = async (req, res, next) => {
       medicalRepId,
     } = req.body;
 
-    const targetUserId =
-      req.user.role === "MANAGER" && medicalRepId ? medicalRepId : req.user.id;
+    // A manager logs the visit on behalf of one of their reps; reps and
+    // supervisors always log their own visits (medicalRepId is ignored).
+    const isManagerEntry = req.user.role === "MANAGER";
+    let targetUserId = req.user.id;
 
-    if (req.user.role === "MANAGER" && medicalRepId) {
-      const rep = await prisma.user.findUnique({
-        where: { id: medicalRepId },
-        select: { id: true, managerId: true },
-      });
-      if (!rep || rep.managerId !== req.user.id) {
-        return next(
-          new ApiError("Selected rep is not under your management", 400),
-        );
-      }
+    if (isManagerEntry) {
+      const rep =
+        typeof medicalRepId === "string" && medicalRepId.trim()
+          ? await prisma.user.findUnique({
+              where: { id: medicalRepId },
+              select: { id: true, role: true, isActive: true, managerId: true },
+            })
+          : null;
+      targetUserId = assertManagerRepForHistoricalVisit(
+        req.user.id,
+        medicalRepId,
+        rep,
+      );
     }
 
     text(doctorId, "Doctor");
     const { dateKey, time: normalizedTime, visitDateTime } =
       assertPastOrCurrentSaudiDateTime(date, time);
+    if (isManagerEntry) assertWithinBackdateLimit(dateKey, MAX_BACKDATE_DAYS);
     const normalizedDuration = validateVisitDuration(duration, {
       required: true,
     });
@@ -243,6 +253,7 @@ const addHistoricalVisit = async (req, res, next) => {
           doctorId,
           notes: notes || null,
           userId: targetUserId,
+          enteredById: req.user.id,
           visitType: visitType ? String(visitType).toUpperCase() : "ROUTINE",
           companionType: companion.companionType,
           accompanyingManagerId: companion.accompanyingManagerId,
@@ -745,6 +756,7 @@ const updateVisit = async (req, res, next) => {
 
     if (visit.status === "COMPLETED")
       throw new ApiError("Completed visits cannot be changed", 409);
+    assertVisitReschedulable(visit, updateData, req.user.role);
     if (updateData.date !== undefined)
       updateData.date = validDate(updateData.date, "Visit date");
     if (updateData.time !== undefined)

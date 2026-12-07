@@ -1,5 +1,6 @@
 import { ApiError } from "./apiError.js";
 import {
+  addSaudiDays,
   getCurrentSaudiDateTime,
   getSaudiDateKey,
   getSaudiDayBounds,
@@ -154,4 +155,96 @@ export function buildVisitReportDateFilter(query = {}) {
     ...(fromBounds ? { gte: fromBounds.start } : {}),
     ...(toBounds ? { lte: toBounds.end } : {}),
   };
+}
+
+/**
+ * A manager logging a past visit must name the rep it belongs to, and that rep
+ * must be an active MEDICAL_REP managed by this manager.
+ * `rep` is the user row looked up by `medicalRepId` (or null/undefined).
+ */
+export function assertManagerRepForHistoricalVisit(
+  managerId,
+  medicalRepId,
+  rep,
+) {
+  if (typeof medicalRepId !== "string" || !medicalRepId.trim()) {
+    throw new ApiError("Select the medical rep this visit belongs to", 400);
+  }
+  if (
+    !rep ||
+    rep.id !== medicalRepId ||
+    rep.role !== "MEDICAL_REP" ||
+    rep.isActive === false ||
+    rep.managerId !== managerId
+  ) {
+    throw new ApiError("Selected rep is not under your management", 400);
+  }
+  return rep.id;
+}
+
+/**
+ * Optional limit on how far back a manager may log a visit.
+ * `maxDays` null/undefined/0 means unlimited. Days are Asia/Riyadh calendar days.
+ */
+export function assertWithinBackdateLimit(
+  dateInput,
+  maxDays,
+  now = new Date(),
+) {
+  if (!maxDays) return;
+  const dateKey = getSaudiDateKey(dateInput);
+  if (!dateKey) throw new ApiError("Visit date must be a valid date", 400);
+  const earliestKey = addSaudiDays(getCurrentSaudiDateTime(now).dateKey, -maxDays);
+  if (dateKey < earliestKey) {
+    throw new ApiError(
+      `Visits can only be logged up to ${maxDays} days back`,
+      400,
+    );
+  }
+}
+
+/**
+ * Guards PATCH /visits/:id when date/time are being changed:
+ *  - nobody may change the schedule of a CANCELLED visit;
+ *  - a MEDICAL_REP may not move a visit to a past Riyadh date/time.
+ * Changes that leave the stored date and time as they are are ignored, so
+ * clients may resend unchanged values safely.
+ */
+export function assertVisitReschedulable(
+  visit,
+  body = {},
+  actorRole,
+  now = new Date(),
+) {
+  const touchesSchedule = body.date !== undefined || body.time !== undefined;
+  if (!touchesSchedule) return;
+
+  const currentKey = getSaudiDateKey(visit.date);
+  const currentTime = visit.time || null;
+  const nextKey =
+    body.date !== undefined ? getSaudiDateKey(body.date) : currentKey;
+  if (!nextKey) throw new ApiError("Visit date must be a valid date", 400);
+  const nextTime =
+    body.time !== undefined
+      ? validateVisitTime(body.time, { required: false })
+      : currentTime;
+
+  if (nextKey === currentKey && nextTime === currentTime) return;
+
+  if (visit.status === "CANCELLED") {
+    throw new ApiError("Cancelled visits cannot be rescheduled", 409);
+  }
+
+  if (actorRole !== "MEDICAL_REP") return;
+
+  const nowSaudi = getCurrentSaudiDateTime(now);
+  if (
+    nextKey < nowSaudi.dateKey ||
+    (nextKey === nowSaudi.dateKey && nextTime && nextTime < nowSaudi.time)
+  ) {
+    throw new ApiError(
+      "Visits cannot be moved to a past date or time",
+      400,
+    );
+  }
 }

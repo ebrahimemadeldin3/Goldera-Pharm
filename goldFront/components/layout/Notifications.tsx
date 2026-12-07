@@ -523,6 +523,7 @@ function Notifications() {
         <SheetContent
           side="bottom"
           hideCloseButton
+          aria-describedby={undefined}
           overlayClassName="bg-gp-navy-900/45"
           className="border-gp-border-default shadow-gp-dialog max-h-[85dvh] gap-0 overflow-hidden rounded-t-[18px] bg-white p-0"
         >

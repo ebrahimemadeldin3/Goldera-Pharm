@@ -268,7 +268,10 @@ export default function RequestHistory({
         open={Boolean(selectedRequest)}
         onOpenChange={(open) => !open && setSelectedRequest(null)}
       >
-        <DialogContent className="max-w-md rounded-[14px] border border-[#E5E8EF] bg-white p-6 space-y-4">
+        <DialogContent
+          aria-describedby={undefined}
+          className="max-w-md rounded-[14px] border border-[#E5E8EF] bg-white p-6 space-y-4"
+        >
           <DialogHeader>
             <div className="flex items-center gap-2 mb-1">
               <span className="rounded-md border border-[#D7E5FF] bg-[#EDF4FF] px-2 py-0.5 text-[10px] font-semibold text-[#3972D5]">
