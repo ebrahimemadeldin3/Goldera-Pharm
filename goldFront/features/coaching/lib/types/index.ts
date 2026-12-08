@@ -4,6 +4,7 @@ export type JointVisitReview = {
   repName: string;
   repInitials: string;
   doctorName: string;
+  doctors?: CoachingDoctor[];
   date: string;
   duration: string;
   location: string;
@@ -17,12 +18,22 @@ export type JointVisitReview = {
   overallNotes: string;
 };
 
+export type CoachingDoctor = {
+  id: string;
+  name: string;
+  specialty?: string;
+  facility?: string;
+  note?: string;
+};
+
 export type CoachingReport = {
   id: string;
   rep: { name: string; initials: string };
   supervisor: string;
-  doctor: string;
-  hospital: string;
+  doctor: string; // first doctor's name (kept for older consumers)
+  doctors: CoachingDoctor[];
+  facilities: string[]; // distinct facilities of the session's doctors
+  hospital: string; // optional session location
   date: string; // ISO string or display
   visitType: "Joint Visit" | "Solo Visit";
   status: "Completed" | "Pending Feedback";

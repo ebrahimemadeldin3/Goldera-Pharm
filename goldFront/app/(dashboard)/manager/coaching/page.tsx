@@ -2,6 +2,7 @@ import CoachingHeader from "@/features/coaching/components/CoachingHeader";
 import CoachingReportList from "@/features/coaching/components/CoachingReportList";
 import ReviewForm from "@/features/coaching/components/review/ReviewForm";
 import { getAllCoachingReportsAction } from "@/features/coaching/api";
+import { parseCoachingStatus } from "@/features/coaching/lib/mappers";
 import { PageContainer } from "@/components/layout/page-container";
 import { CircleAlert } from "lucide-react";
 
@@ -10,14 +11,16 @@ export const dynamic = "force-dynamic";
 export default async function Page({
   searchParams,
 }: {
-  searchParams?: Promise<{ page?: string; limit?: string }>;
+  searchParams?: Promise<{ page?: string; limit?: string; status?: string }>;
 }) {
   const params = await searchParams;
 
   const page: number = params?.page ? parseInt(params.page, 10) || 1 : 1;
   const limit: number = params?.limit ? parseInt(params.limit, 10) || 10 : 10;
 
-  const result = await getAllCoachingReportsAction(page, limit);
+  const status = parseCoachingStatus(params?.status);
+
+  const result = await getAllCoachingReportsAction(page, limit, status);
 
   // Handle error case
   if (!result.success || !result.stats || !result.reports) {
@@ -46,6 +49,8 @@ export default async function Page({
         reports={result.reports}
         page={page}
         limit={limit}
+        counts={result.counts}
+        status={status}
         totalCount={result.totalCount ?? result.stats.totalReports}
       />
     </PageContainer>

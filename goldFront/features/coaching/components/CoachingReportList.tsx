@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, useTransition } from "react";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import type { KeyboardEvent as ReactKeyboardEvent } from "react";
 import {
   ClipboardCheck,
@@ -22,6 +23,10 @@ type CoachingReportListProps = {
   page?: number;
   limit?: number;
   totalCount?: number;
+  // Server-side tab state: counts cover the whole scope (not just this page)
+  // and `status` is the active server filter (read from the URL by the page).
+  counts?: { all: number; pending: number; completed: number };
+  status?: FilterKey;
 };
 
 const filterTabs: { id: FilterKey; label: string; icon: typeof Files }[] = [
@@ -36,8 +41,30 @@ export default function CoachingReportList({
   page = 1,
   limit = 10,
   totalCount = 0,
+  counts: serverCounts,
+  status,
 }: CoachingReportListProps) {
-  const [filter, setFilter] = useState<FilterKey>("all");
+  const router = useRouter();
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
+  const [isSwitching, startSwitch] = useTransition();
+  const serverMode = Boolean(serverCounts);
+  const [localFilter, setLocalFilter] = useState<FilterKey>("all");
+  const filter: FilterKey = serverMode ? (status ?? "all") : localFilter;
+
+  // Server mode: the filter lives in the URL (?status=) and resets to page 1.
+  function setFilter(next: FilterKey) {
+    if (!serverMode) {
+      setLocalFilter(next);
+      return;
+    }
+    const params = new URLSearchParams(Array.from(searchParams.entries()));
+    if (next === "all") params.delete("status");
+    else params.set("status", next);
+    params.delete("page");
+    const query = params.toString();
+    startSwitch(() => router.push(query ? `${pathname}?${query}` : pathname));
+  }
   const [revealed, setRevealed] = useState(false);
   const sectionRef = useRef<HTMLElement | null>(null);
   const tabRefs = useRef<Record<FilterKey, HTMLButtonElement | null>>({
@@ -47,19 +74,21 @@ export default function CoachingReportList({
   });
 
   const counts = useMemo(() => {
+    if (serverCounts) return serverCounts;
     const pending = reports.filter(
       (r) => r.status === "Pending Feedback",
     ).length;
     const completed = reports.filter((r) => r.status === "Completed").length;
     return { all: reports.length, pending, completed };
-  }, [reports]);
+  }, [reports, serverCounts]);
 
   const visible = useMemo(() => {
-    if (filter === "all") return reports;
+    // Server mode already returns only the reports of the active tab.
+    if (serverMode || filter === "all") return reports;
     if (filter === "pending")
       return reports.filter((r) => r.status === "Pending Feedback");
     return reports.filter((r) => r.status === "Completed");
-  }, [filter, reports]);
+  }, [filter, reports, serverMode]);
 
   useEffect(() => {
     const node = sectionRef.current;
@@ -290,6 +319,7 @@ export default function CoachingReportList({
         id="coaching-report-results"
         role="tabpanel"
         aria-labelledby={`coaching-tab-${filter}`}
+        aria-busy={isSwitching}
         className="coaching-results-transition p-4 sm:p-5"
       >
         {visible.length > 0 ? (

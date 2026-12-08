@@ -4,53 +4,25 @@ import { apiFetch } from "@/services/http";
 import type { Pagination } from "@/lib/types";
 import { ApiError } from "@/services/api-error";
 import { CoachingReport } from "../lib/types";
+import { buildPaginationQuery } from "@/lib/utils";
 import {
-  buildPaginationQuery,
-  formatSaudiDateDisplay,
-  getSaudiYearMonthKey,
-  parseDateValue,
-} from "@/lib/utils";
+  calculateCoachingStats,
+  mapCoachingReport,
+  type CoachingReportApiResponse,
+  type CoachingStatusFilter,
+} from "../lib/mappers";
 
-// API Response Types
-export type CoachingReportApiResponse = {
-  id: string;
-  visitDate: string;
-  visitDuration: string;
-  visitLocation: string;
-  performanceRating: number;
-  visitPros: string[];
-  visitCons: string[];
-  recommendations: string;
-  actionItems: string[];
-  notes: string | null;
-  repComment: string | null;
-  repAccepted: boolean;
-  createdAt: string;
-  rep: {
-    id: string;
-    name: string;
-    email: string;
-    phone: string;
-  };
-  doctor: {
-    id: string;
-    nameAR?: string | null;
-    nameEN?: string | null;
-    email: string;
-    phone: string;
-  };
-  createdBy: {
-    id: string;
-    name: string;
-    email: string;
-    phone: string;
-  };
-};
+export type { CoachingReportApiResponse } from "../lib/mappers";
 
 type GetAllCoachingReportsResponse = {
   status: string;
   message: string;
+  // Size of the (status-filtered) set: used for pagination.
   results: number;
+  // Counts over the whole scope, independent of page and status filter.
+  totalCount: number;
+  pendingCount: number;
+  completedCount: number;
   pagination: Pagination;
   data: CoachingReportApiResponse[];
 };
@@ -60,6 +32,7 @@ type CoachingReportsActionResult =
       success: true;
       reports: CoachingReport[];
       totalCount: number;
+      counts: { all: number; pending: number; completed: number };
       stats: {
         totalReports: number;
         awaitingRepFeedback: number;
@@ -73,49 +46,34 @@ type CoachingReportsActionResult =
       error: ApiError;
     };
 
-function calculateManagerCoachingStats(reports: CoachingReportApiResponse[]) {
-  const totalReports = reports.length;
-
-  return {
-    totalReports,
-    awaitingRepFeedback: reports.filter((report) => !report.repAccepted).length,
-    averageRating:
-      totalReports > 0
-        ? reports.reduce((sum, report) => sum + report.performanceRating, 0) /
-          totalReports
-        : 0,
-    thisMonth: reports.filter((report) => {
-      const reportDate = new Date(report.createdAt);
-      const now = new Date();
-      return getSaudiYearMonthKey(reportDate) === getSaudiYearMonthKey(now);
-    }).length,
-  };
-}
-
-function getDoctorDisplayName(doctor: CoachingReportApiResponse["doctor"]) {
-  return doctor.nameEN || doctor.nameAR || "Unknown doctor";
-}
-
 async function getManagerCoachingStatsSource(
   response: GetAllCoachingReportsResponse,
+  status: CoachingStatusFilter,
 ) {
-  if (response.results <= response.data.length) {
+  if (status === "all" && response.totalCount <= response.data.length) {
     return response.data;
   }
+  if (response.totalCount === 0) return [];
 
-  const statsResponse = await getAllCoachingReports(1, response.results);
+  // Average rating / this-month need the whole (unfiltered) scope.
+  const statsResponse = await getAllCoachingReports(1, response.totalCount);
   return statsResponse.data;
 }
 
 /**
- * Fetch all coaching reports for manager
+ * Fetch coaching reports for manager (optionally filtered by status on the server)
  */
 export async function getAllCoachingReports(
   page?: number,
   limit?: number,
+  status: CoachingStatusFilter = "all",
 ): Promise<GetAllCoachingReportsResponse> {
   return apiFetch<GetAllCoachingReportsResponse>(
-    `/api/coaching-reports/all${buildPaginationQuery({ page, limit })}`,
+    `/api/coaching-reports/all${buildPaginationQuery({
+      page,
+      limit,
+      status: status === "all" ? undefined : status,
+    })}`,
     {
       method: "GET",
     },
@@ -129,61 +87,27 @@ export async function getAllCoachingReports(
 export async function getAllCoachingReportsAction(
   page?: number,
   limit?: number,
+  status: CoachingStatusFilter = "all",
 ): Promise<CoachingReportsActionResult> {
   try {
-    const response = await getAllCoachingReports(page, limit);
-    const statsSource = await getManagerCoachingStatsSource(response);
-
-    // Map API response to CoachingReport type
-    const reports: CoachingReport[] = response.data.map((report) => {
-      // Get initials from rep name
-      const getInitials = (name: string) => {
-        return name
-          .split(" ")
-          .map((word) => word[0])
-          .join("")
-          .toUpperCase()
-          .slice(0, 2);
-      };
-
-      // Determine status based on rep response
-      const status: "Completed" | "Pending Feedback" = report.repAccepted
-        ? "Completed"
-        : "Pending Feedback";
-
-      // Format date
-      const formattedDate = formatSaudiDateDisplay(
-        parseDateValue(report.visitDate),
-      );
-
-      return {
-        id: report.id,
-        rep: {
-          name: report.rep.name,
-          initials: getInitials(report.rep.name),
-        },
-        supervisor: report.createdBy.name,
-        doctor: getDoctorDisplayName(report.doctor),
-        hospital: report.visitLocation,
-        date: formattedDate,
-        visitType: "Joint Visit", // Default to Joint Visit as per the form
-        status,
-        rating: report.performanceRating,
-        strengths: report.visitPros,
-        improvements: report.visitCons,
-        actionPlan: report.actionItems.join(", "),
-        supervisorComments: report.recommendations,
-        repResponse: report.repComment || "Accepted without comment",
-      };
-    });
+    const response = await getAllCoachingReports(page, limit, status);
+    const statsSource = await getManagerCoachingStatsSource(response, status);
+    const stats = calculateCoachingStats(statsSource);
 
     return {
       success: true,
-      reports,
+      reports: response.data.map(mapCoachingReport),
       totalCount: response.results,
+      counts: {
+        all: response.totalCount,
+        pending: response.pendingCount,
+        completed: response.completedCount,
+      },
       stats: {
-        ...calculateManagerCoachingStats(statsSource),
-        totalReports: response.results,
+        totalReports: response.totalCount,
+        awaitingRepFeedback: response.pendingCount,
+        averageRating: stats.averageRating,
+        thisMonth: stats.thisMonth,
       },
     };
   } catch (error) {

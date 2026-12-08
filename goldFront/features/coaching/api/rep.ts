@@ -4,53 +4,21 @@ import { apiFetch } from "@/services/http";
 import type { Pagination } from "@/lib/types";
 import { ApiError } from "@/services/api-error";
 import { CoachingReport } from "../lib/types";
+import { buildPaginationQuery } from "@/lib/utils";
 import {
-  buildPaginationQuery,
-  formatSaudiDateDisplay,
-  getSaudiYearMonthKey,
-  parseDateValue,
-} from "@/lib/utils";
-
-// API Response Types (shared with manager)
-type CoachingReportApiResponse = {
-  id: string;
-  visitDate: string;
-  visitDuration: string;
-  visitLocation: string;
-  performanceRating: number;
-  visitPros: string[];
-  visitCons: string[];
-  recommendations: string;
-  actionItems: string[];
-  notes: string | null;
-  repComment: string | null;
-  repAccepted: boolean;
-  createdAt: string;
-  rep: {
-    id: string;
-    name: string;
-    email: string;
-    phone: string;
-  };
-  doctor: {
-    id: string;
-    nameAR?: string | null;
-    nameEN?: string | null;
-    email: string;
-    phone: string;
-  };
-  createdBy: {
-    id: string;
-    name: string;
-    email: string;
-    phone: string;
-  };
-};
+  calculateCoachingStats,
+  mapCoachingReport,
+  type CoachingReportApiResponse,
+  type CoachingStatusFilter,
+} from "../lib/mappers";
 
 type GetRepCoachingReportsResponse = {
   status: string;
   message: string;
   results: number;
+  totalCount: number;
+  pendingCount: number;
+  completedCount: number;
   pagination: Pagination;
   data: CoachingReportApiResponse[];
 };
@@ -60,6 +28,7 @@ type RepCoachingReportsActionResult =
       success: true;
       reports: CoachingReport[];
       totalCount: number;
+      counts: { all: number; pending: number; completed: number };
       stats: {
         totalReports: number;
         pendingComments: number;
@@ -78,37 +47,16 @@ type AddRepCommentDto = {
   accept?: boolean;
 };
 
-function calculateRepCoachingStats(reports: CoachingReportApiResponse[]) {
-  const totalReports = reports.length;
-
-  return {
-    totalReports,
-    pendingComments: reports.filter((report) => !report.repAccepted).length,
-    averageRating:
-      totalReports > 0
-        ? reports.reduce((sum, report) => sum + report.performanceRating, 0) /
-          totalReports
-        : 0,
-    thisMonth: reports.filter((report) => {
-      const reportDate = new Date(report.createdAt);
-      const now = new Date();
-      return getSaudiYearMonthKey(reportDate) === getSaudiYearMonthKey(now);
-    }).length,
-  };
-}
-
-function getDoctorDisplayName(doctor: CoachingReportApiResponse["doctor"]) {
-  return doctor.nameEN || doctor.nameAR || "Unknown doctor";
-}
-
 async function getRepCoachingStatsSource(
   response: GetRepCoachingReportsResponse,
+  status: CoachingStatusFilter,
 ) {
-  if (response.results <= response.data.length) {
+  if (status === "all" && response.totalCount <= response.data.length) {
     return response.data;
   }
+  if (response.totalCount === 0) return [];
 
-  const statsResponse = await getRepCoachingReports(1, response.results);
+  const statsResponse = await getRepCoachingReports(1, response.totalCount);
   return statsResponse.data;
 }
 
@@ -118,9 +66,14 @@ async function getRepCoachingStatsSource(
 export async function getRepCoachingReports(
   page?: number,
   limit?: number,
+  status: CoachingStatusFilter = "all",
 ): Promise<GetRepCoachingReportsResponse> {
   return apiFetch<GetRepCoachingReportsResponse>(
-    `/api/coaching-reports/rep${buildPaginationQuery({ page, limit })}`,
+    `/api/coaching-reports/rep${buildPaginationQuery({
+      page,
+      limit,
+      status: status === "all" ? undefined : status,
+    })}`,
     {
       method: "GET",
     },
@@ -147,61 +100,27 @@ export async function addRepComment(
 export async function getRepCoachingReportsAction(
   page?: number,
   limit?: number,
+  status: CoachingStatusFilter = "all",
 ): Promise<RepCoachingReportsActionResult> {
   try {
-    const response = await getRepCoachingReports(page, limit);
-    const statsSource = await getRepCoachingStatsSource(response);
-
-    // Map API response to CoachingReport type
-    const reports: CoachingReport[] = response.data.map((report) => {
-      // Get initials from rep name
-      const getInitials = (name: string) => {
-        return name
-          .split(" ")
-          .map((word) => word[0])
-          .join("")
-          .toUpperCase()
-          .slice(0, 2);
-      };
-
-      // Determine status based on rep response
-      const status: "Completed" | "Pending Feedback" = report.repAccepted
-        ? "Completed"
-        : "Pending Feedback";
-
-      // Format date
-      const formattedDate = formatSaudiDateDisplay(
-        parseDateValue(report.visitDate),
-      );
-
-      return {
-        id: report.id,
-        rep: {
-          name: report.rep.name,
-          initials: getInitials(report.rep.name),
-        },
-        supervisor: report.createdBy.name,
-        doctor: getDoctorDisplayName(report.doctor),
-        hospital: report.visitLocation,
-        date: formattedDate,
-        visitType: "Joint Visit",
-        status,
-        rating: report.performanceRating,
-        strengths: report.visitPros,
-        improvements: report.visitCons,
-        actionPlan: report.actionItems.join(", "),
-        supervisorComments: report.recommendations,
-        repResponse: report.repComment || "Accepted without comment",
-      };
-    });
+    const response = await getRepCoachingReports(page, limit, status);
+    const statsSource = await getRepCoachingStatsSource(response, status);
+    const stats = calculateCoachingStats(statsSource);
 
     return {
       success: true,
-      reports,
+      reports: response.data.map(mapCoachingReport),
       totalCount: response.results,
+      counts: {
+        all: response.totalCount,
+        pending: response.pendingCount,
+        completed: response.completedCount,
+      },
       stats: {
-        ...calculateRepCoachingStats(statsSource),
-        totalReports: response.results,
+        totalReports: response.totalCount,
+        pendingComments: response.pendingCount,
+        averageRating: stats.averageRating,
+        thisMonth: stats.thisMonth,
       },
     };
   } catch (error) {

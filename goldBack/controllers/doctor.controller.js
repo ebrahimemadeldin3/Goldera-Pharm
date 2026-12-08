@@ -270,7 +270,14 @@ const deleteDoctor = async (req, res, next) => {
   const exists = await prisma.doctor.findUnique({
     where: { id },
     include: {
-      _count: { select: { visits: true, coachings: true, request: true } },
+      _count: {
+        select: {
+          visits: true,
+          coachings: true,
+          coachingSessions: true,
+          request: true,
+        },
+      },
     },
   });
   if (!exists) {

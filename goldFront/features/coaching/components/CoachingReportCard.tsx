@@ -15,6 +15,11 @@ import {
 } from "lucide-react";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@/components/ui/popover";
 import { CoachingReport } from "../lib/types";
 import { StarRating } from "./ui/StarRating";
 import { addRepCommentAction } from "../api/rep";
@@ -32,6 +37,9 @@ export default function CoachingReportCard({
   animationIndex?: number;
 }) {
   const r = report;
+  const extraDoctors = r.doctors.slice(1);
+  // Session location is optional: fall back to the doctors' facilities.
+  const locationLabel = r.hospital || r.facilities.join(", ");
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
   const [dialogOpen, setDialogOpen] = useState(false);
@@ -124,16 +132,58 @@ export default function CoachingReportCard({
                   aria-hidden="true"
                 />
                 <span className="font-medium">
-                  Dr. {r.doctor}
-                  {r.hospital ? ` - ${r.hospital}` : ""}
+                  {r.doctors[0]?.name ?? r.doctor}
+                  {locationLabel ? ` - ${locationLabel}` : ""}
                 </span>
+                {extraDoctors.length > 0 && (
+                  <Popover>
+                    <PopoverTrigger asChild>
+                      <button
+                        type="button"
+                        aria-label={`Show all ${r.doctors.length} doctors`}
+                        className="text-gp-navy-900 border-gp-border-control bg-gp-surface-subtle hover:border-gp-gold-300 focus-visible:ring-gp-gold-500/25 cursor-pointer rounded-full border px-2 py-0.5 text-xs leading-4 font-semibold focus-visible:ring-2 focus-visible:outline-none"
+                      >
+                        +{extraDoctors.length}
+                      </button>
+                    </PopoverTrigger>
+                    <PopoverContent align="start" className="w-80 p-3">
+                      <p className="text-gp-navy-900 mb-2 text-sm font-semibold">
+                        Doctors in this session ({r.doctors.length})
+                      </p>
+                      <ul className="max-h-64 space-y-2 overflow-y-auto">
+                        {r.doctors.map((doctor) => (
+                          <li
+                            key={doctor.id}
+                            className="border-gp-border-subtle bg-gp-surface-subtle/60 rounded-[10px] border px-3 py-2"
+                          >
+                            <p className="text-gp-navy-900 text-sm font-semibold">
+                              {doctor.name}
+                            </p>
+                            {(doctor.specialty || doctor.facility) && (
+                              <p className="text-gp-text-muted text-xs">
+                                {[doctor.specialty, doctor.facility]
+                                  .filter(Boolean)
+                                  .join(" • ")}
+                              </p>
+                            )}
+                            {doctor.note && (
+                              <p className="text-gp-text-secondary mt-1 text-xs leading-5">
+                                {doctor.note}
+                              </p>
+                            )}
+                          </li>
+                        ))}
+                      </ul>
+                    </PopoverContent>
+                  </Popover>
+                )}
               </p>
             </div>
           </div>
         </div>
         <div className="border-gp-border-subtle bg-gp-surface-subtle/60 flex items-center gap-3 rounded-[12px] border px-3 py-2">
           <span className="text-gp-text-muted text-xs font-semibold">
-            Rating
+            Overall Rating
           </span>
           <StarRating value={r.rating} />
         </div>

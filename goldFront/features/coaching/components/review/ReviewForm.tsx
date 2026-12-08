@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useId, useMemo, useRef, useState, useTransition } from "react";
 import type { KeyboardEvent as ReactKeyboardEvent } from "react";
-import { useForm, useWatch } from "react-hook-form";
+import { useForm, useWatch, type FieldErrors } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useRouter } from "next/navigation";
 import { format } from "date-fns";
@@ -18,6 +18,11 @@ import {
   FormMessage,
 } from "@/components/ui/form";
 import { Textarea } from "@/components/ui/textarea";
+import { Combobox, type ComboboxOption } from "@/components/ui/combobox";
+import {
+  MAX_COACHING_DOCTORS,
+  MAX_COACHING_DOCTOR_NOTE_LENGTH,
+} from "@/features/coaching/lib/constants";
 import {
   Select,
   SelectTrigger,
@@ -86,7 +91,7 @@ const reviewSections: {
   {
     id: "visit",
     number: "01",
-    label: "Visit Info",
+    label: "Session Info",
     subtitle: "Basic details",
     icon: CalendarCheck2,
   },
@@ -94,7 +99,7 @@ const reviewSections: {
     id: "performance",
     number: "02",
     label: "Performance",
-    subtitle: "Rate the visit",
+    subtitle: "Rate the session",
     icon: Star,
   },
   {
@@ -511,7 +516,7 @@ const ReviewForm = ({
     resolver: zodResolver(coachingReviewSchema),
     defaultValues: {
       repId: "",
-      doctorId: "",
+      doctors: [],
       visitDate: undefined,
       visitDuration: "",
       visitLocation: "",
@@ -525,10 +530,25 @@ const ReviewForm = ({
   });
 
   const { isDirty } = form.formState;
-  const selectedDoctorId = useWatch({
+  const selectedDoctors = useWatch({
     control: form.control,
-    name: "doctorId",
+    name: "doctors",
   });
+  const selectedDoctorId = selectedDoctors?.[0]?.doctorId;
+  const doctorOptions: ComboboxOption[] = useMemo(() => {
+    const taken = new Set((selectedDoctors ?? []).map((d) => d.doctorId));
+    return doctors
+      .filter((doctor) => !taken.has(doctor.id))
+      .map((doctor) => ({
+        value: doctor.id,
+        label: doctor.nameEN || doctor.nameAR || "Unnamed Doctor",
+        subText: doctor.nameAR && doctor.nameEN ? doctor.nameAR : undefined,
+        metadata: [doctor.specialty, doctor.subRegion, doctor.accountName]
+          .filter(Boolean)
+          .join(" - "),
+        badge: doctor.specialty || undefined,
+      }));
+  }, [doctors, selectedDoctors]);
   const selectedRepId = useWatch({
     control: form.control,
     name: "repId",
@@ -668,6 +688,28 @@ const ReviewForm = ({
     });
   };
 
+  // Scroll to the section holding the first invalid field.
+  const onInvalid = (errors: FieldErrors<CoachingReviewFormValues>) => {
+    const sectionOfField: Array<
+      [keyof CoachingReviewFormValues, ReviewSectionId]
+    > = [
+      ["repId", "visit"],
+      ["doctors", "visit"],
+      ["visitDate", "visit"],
+      ["visitDuration", "visit"],
+      ["visitLocation", "visit"],
+      ["performanceRating", "performance"],
+      ["visitPros", "assessment"],
+      ["visitCons", "assessment"],
+      ["recommendations", "coaching"],
+      ["actionItems", "coaching"],
+      ["notes", "coaching"],
+    ];
+    const first = sectionOfField.find(([field]) => errors[field]);
+    if (first) scrollToSection(first[1]);
+    toast.error({ title: "Please complete the required fields" });
+  };
+
   function handleRatingKeyDown(
     event: ReactKeyboardEvent<HTMLButtonElement>,
     index: number,
@@ -694,10 +736,10 @@ const ReviewForm = ({
       <header className="coaching-review-header border-gp-border-subtle flex flex-col gap-3 border-b px-5 py-5 sm:flex-row sm:items-center sm:justify-between sm:px-6">
         <div className="min-w-0">
           <h2 className="text-gp-navy-900 text-lg leading-6 font-semibold">
-            Joint Visit Review
+            Coaching Session Review
           </h2>
           <p className="text-gp-text-muted mt-0.5 text-sm leading-5 font-medium">
-            Capture visit context, performance and coaching feedback.
+            Capture session context, performance and coaching feedback.
           </p>
         </div>
         <span className="coaching-draft-badge coaching-status-badge text-gp-warning border-gp-warning-border bg-gp-warning-soft inline-flex w-fit items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs leading-4 font-semibold">
@@ -711,7 +753,7 @@ const ReviewForm = ({
 
       <CardContent className="p-0">
         <Form {...form}>
-          <form onSubmit={form.handleSubmit(onSubmit)}>
+          <form onSubmit={form.handleSubmit(onSubmit, onInvalid)}>
             {/* Section navigator */}
             <nav
               aria-label="Review sections"
@@ -809,7 +851,7 @@ const ReviewForm = ({
                       id="visit-heading"
                       className="text-gp-navy-900 text-[15px] leading-5 font-semibold"
                     >
-                      Visit Information
+                      Session Information
                     </h3>
                     <p className="text-gp-text-muted text-xs leading-4 font-medium">
                       Context for the coaching session.
@@ -850,40 +892,120 @@ const ReviewForm = ({
                     )}
                   />
 
-                  {/* Doctor Name */}
-                  <FormField
-                    control={form.control}
-                    name="doctorId"
-                    render={({ field }) => (
-                      <FormItem>
-                        <FormLabel className="text-gp-navy-900 text-[13px] leading-[18px] font-semibold">
-                          Doctor Name *
-                        </FormLabel>
-                        <Select
-                          onValueChange={field.onChange}
-                          value={field.value}
-                          disabled={loading}
-                        >
-                          <FormControl>
-                            <SelectTrigger className={selectTriggerClassName}>
-                              <SelectValue placeholder="Select doctor" />
-                            </SelectTrigger>
-                          </FormControl>
-                          <SelectContent className="coaching-select-content border-gp-border-default shadow-gp-popover rounded-[10px] bg-white">
-                            {doctors.map((doctor) => (
-                              <SelectItem key={doctor.id} value={doctor.id}>
-                                {doctor.nameAR} - {doctor.nameEN} -{" "}
-                                {doctor.subRegion}
-                              </SelectItem>
-                            ))}
-                          </SelectContent>
-                        </Select>
-                        <FormMessage className="text-gp-danger text-[13px]" />
-                      </FormItem>
-                    )}
-                  />
+                  {/* Doctors (one or more) */}
+                  <div className="col-span-1 md:col-span-2">
+                    <FormField
+                      control={form.control}
+                      name="doctors"
+                      render={({ field }) => {
+                        const selected = field.value ?? [];
+                        const atLimit = selected.length >= MAX_COACHING_DOCTORS;
+                        const doctorById = new Map(
+                          doctors.map((doctor) => [doctor.id, doctor]),
+                        );
+                        return (
+                          <FormItem>
+                            <FormLabel className="text-gp-navy-900 text-[13px] leading-[18px] font-semibold">
+                              Doctors * ({selected.length}/
+                              {MAX_COACHING_DOCTORS})
+                            </FormLabel>
+                            <Combobox
+                              options={doctorOptions}
+                              value=""
+                              onChange={(doctorId) => {
+                                if (!doctorId || atLimit) return;
+                                field.onChange([
+                                  ...selected,
+                                  { doctorId, note: "" },
+                                ]);
+                              }}
+                              disabled={loading || atLimit}
+                              placeholder={
+                                atLimit
+                                  ? `Maximum of ${MAX_COACHING_DOCTORS} doctors reached`
+                                  : "Add a doctor to this session"
+                              }
+                              searchPlaceholder="Search doctors..."
+                              emptyText="No doctors found"
+                              triggerClassName="coaching-control border-gp-border-control bg-gp-surface-control text-gp-navy-900 hover:border-gp-gold-300 focus-visible:border-gp-gold-500 h-11 rounded-[10px] px-3 text-sm font-medium shadow-none"
+                            />
+                            {selected.length > 0 && (
+                              <ul
+                                className="mt-2 space-y-2"
+                                aria-label="Selected doctors"
+                              >
+                                {selected.map((item, index) => {
+                                  const doctor = doctorById.get(item.doctorId);
+                                  const name =
+                                    doctor?.nameEN ||
+                                    doctor?.nameAR ||
+                                    "Unnamed Doctor";
+                                  return (
+                                    <li
+                                      key={item.doctorId}
+                                      className="border-gp-border-subtle bg-gp-surface-subtle/60 rounded-[12px] border p-2.5"
+                                    >
+                                      <div className="flex items-center justify-between gap-2">
+                                        <span className="text-gp-navy-900 min-w-0 truncate text-sm font-semibold">
+                                          {name}
+                                          {doctor?.accountName && (
+                                            <span className="text-gp-text-muted ml-2 text-xs font-medium">
+                                              {doctor.accountName}
+                                            </span>
+                                          )}
+                                        </span>
+                                        <button
+                                          type="button"
+                                          aria-label={`Remove ${name}`}
+                                          onClick={() =>
+                                            field.onChange(
+                                              selected.filter(
+                                                (_, i) => i !== index,
+                                              ),
+                                            )
+                                          }
+                                          className="text-gp-text-muted hover:bg-gp-surface-hover hover:text-gp-navy-900 focus-visible:ring-gp-gold-500/25 inline-flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-[8px] focus-visible:ring-2 focus-visible:outline-none"
+                                        >
+                                          <X
+                                            className="size-3.5"
+                                            aria-hidden="true"
+                                          />
+                                        </button>
+                                      </div>
+                                      <Input
+                                        value={item.note ?? ""}
+                                        maxLength={
+                                          MAX_COACHING_DOCTOR_NOTE_LENGTH
+                                        }
+                                        aria-label={`Note for ${name} (optional)`}
+                                        placeholder="Optional note for this doctor"
+                                        onChange={(event) =>
+                                          field.onChange(
+                                            selected.map((entry, i) =>
+                                              i === index
+                                                ? {
+                                                    ...entry,
+                                                    note: event.target.value,
+                                                  }
+                                                : entry,
+                                            ),
+                                          )
+                                        }
+                                        className="coaching-control border-gp-border-control bg-gp-surface-card mt-2 h-9 rounded-[8px] text-xs shadow-none"
+                                      />
+                                    </li>
+                                  );
+                                })}
+                              </ul>
+                            )}
+                            <FormMessage className="text-gp-danger text-[13px]" />
+                          </FormItem>
+                        );
+                      }}
+                    />
+                  </div>
 
-                  {/* Visit Date */}
+                  {/* Session Date */}
                   <FormField
                     control={form.control}
                     name="visitDate"
@@ -931,7 +1053,7 @@ const ReviewForm = ({
                     )}
                   />
 
-                  {/* Visit Duration */}
+                  {/* Session Duration */}
                   <FormField
                     control={form.control}
                     name="visitDuration"
@@ -969,13 +1091,13 @@ const ReviewForm = ({
                       render={({ field }) => (
                         <FormItem>
                           <FormLabel className="text-gp-navy-900 text-[13px] leading-[18px] font-semibold">
-                            Visit Location *
+                            Location (optional)
                           </FormLabel>
                           <FormControl>
                             <VisitLocationField
                               ref={field.ref}
                               name={field.name}
-                              value={field.value}
+                              value={field.value ?? ""}
                               userId={user.id}
                               locationSuggestions={locationSuggestions}
                               selectedDoctorId={selectedDoctorId}
@@ -989,6 +1111,9 @@ const ReviewForm = ({
                               onBlur={field.onBlur}
                             />
                           </FormControl>
+                          <p className="text-gp-text-muted text-xs leading-5 font-medium">
+                            Leave empty to use each doctor&apos;s facility.
+                          </p>
                           <FormMessage className="text-gp-danger text-[13px]" />
                         </FormItem>
                       )}
@@ -1019,7 +1144,7 @@ const ReviewForm = ({
                       Performance
                     </h3>
                     <p className="text-gp-text-muted text-xs leading-4 font-medium">
-                      Rate the overall performance of the reported visit.
+                      Rate the rep&apos;s overall performance across this coaching session.
                     </p>
                   </div>
                 </div>
@@ -1031,12 +1156,12 @@ const ReviewForm = ({
                     render={({ field }) => (
                       <FormItem>
                         <FormLabel className="text-gp-navy-900 text-[13px] leading-[18px] font-semibold">
-                          Overall Performance *
+                          Overall Coaching Performance *
                         </FormLabel>
                         <FormControl>
                           <div
                             role="radiogroup"
-                            aria-label="Overall performance rating"
+                            aria-label="Overall coaching performance rating"
                             className="border-gp-border-control bg-gp-surface-control rounded-[14px] border p-2.5"
                           >
                             <div className="grid grid-cols-3 gap-2 sm:grid-cols-5">
@@ -1159,7 +1284,7 @@ const ReviewForm = ({
                       id="assessment-heading"
                       className="text-gp-navy-900 text-[15px] leading-5 font-semibold"
                     >
-                      Visit Assessment
+                      Session Assessment
                     </h3>
                     <p className="text-gp-text-muted text-xs leading-4 font-medium">
                       Balance what worked well with what can improve.
@@ -1220,7 +1345,7 @@ const ReviewForm = ({
                                 <Textarea
                                   {...field}
                                   className={textareaClassName}
-                                  placeholder="List positive aspects of the visit"
+                                  placeholder="List positive aspects of the session"
                                 />
                               </FormControl>
                               <PointHelper value={field.value} />
@@ -1422,7 +1547,7 @@ const ReviewForm = ({
                             ariaLabel="Add next action"
                             addPlaceholder="Add next action..."
                             quickAdds={[
-                              "Follow up with Dr. Ahmed next week",
+                              "Follow up with the doctor next week",
                               "Review objection-handling material",
                               "Practice call opening before next coaching",
                               "Prepare clinical evidence summary",
@@ -1440,7 +1565,7 @@ const ReviewForm = ({
                               <Textarea
                                 {...field}
                                 className={textareaClassName}
-                                placeholder="e.g.&#10;Follow up with Dr. X next week&#10;Review product objection handling&#10;Practice call opening"
+                                placeholder="e.g.&#10;Follow up with the doctor next week&#10;Review product objection handling&#10;Practice call opening"
                               />
                             </FormControl>
                             <PointHelper
@@ -1482,7 +1607,7 @@ const ReviewForm = ({
                             <Textarea
                               {...field}
                               className="coaching-textarea border-gp-border-control bg-gp-surface-card text-gp-navy-900 placeholder:text-gp-text-placeholder hover:border-gp-gold-300 focus-visible:border-gp-gold-500 focus-visible:ring-gp-gold-500/15 min-h-24 w-full rounded-[10px] px-3.5 py-2.5 text-sm leading-5 shadow-none"
-                              placeholder="Additional observations, context, or notes about the visit…"
+                              placeholder="Additional observations, context, or notes about the session…"
                             />
                           </FormControl>
                           <FormMessage className="text-gp-danger text-[13px]" />

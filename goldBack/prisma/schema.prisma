@@ -272,6 +272,7 @@ model Doctor {
 
   visits    Visit[]
   coachings CoachingReport[]
+  coachingSessions CoachingReportDoctor[] @relation("DoctorCoachingSessions")
 
   createdAt DateTime  @default(now())
   updatedAt DateTime  @updatedAt
@@ -293,7 +294,9 @@ model Accounts {
 model CoachingReport {
   id                String   @id @default(uuid())
   rep               User     @relation("repCoaching", fields: [repId], references: [id])
-  doctor            Doctor   @relation(fields: [doctorId], references: [id])
+  // Legacy single-doctor link. New sessions use `doctors`; kept (nullable) for old reports.
+  doctor            Doctor?  @relation(fields: [doctorId], references: [id], onDelete: Restrict)
+  doctors           CoachingReportDoctor[]
   createdBy         User     @relation("CoachingCreatedBy", fields: [createdById], references: [id])
   visitDate         DateTime
   visitDuration     String
@@ -309,8 +312,22 @@ model CoachingReport {
   createdAt         DateTime @default(now())
   updatedAt         DateTime @updatedAt
   repId             String
-  doctorId          String
+  doctorId          String?
   createdById       String
+}
+
+// A coaching report is one session with a rep that can cover several doctors.
+model CoachingReportDoctor {
+  id               String         @id @default(uuid())
+  coachingReport   CoachingReport @relation(fields: [coachingReportId], references: [id], onDelete: Cascade)
+  coachingReportId String
+  doctor           Doctor         @relation("DoctorCoachingSessions", fields: [doctorId], references: [id])
+  doctorId         String
+  note             String?
+  createdAt        DateTime       @default(now())
+
+  @@unique([coachingReportId, doctorId])
+  @@index([doctorId])
 }
 
 model Appraisal {

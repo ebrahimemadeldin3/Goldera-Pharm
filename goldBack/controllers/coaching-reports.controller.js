@@ -1,65 +1,103 @@
 import { prisma } from "../config/db.js";
 import { ApiError } from "../utils/apiError.js";
 import { ApiFeatures, paginationResults } from "../utils/apiFeatures.js";
+import { canManageUser, userScope } from "../utils/validation.js";
 import {
-  date,
-  number,
-  text,
-  canManageUser,
-  userScope,
-} from "../utils/validation.js";
+  assertCoachingDoctorsUsable,
+  buildCoachingKeywordWhere,
+  coachingStatusWhere,
+  normalizeCoachingDoctors,
+  resolveCoachingDoctors,
+  validateCoachingReportBody,
+} from "../utils/coaching-validation.js";
+
+const doctorSelect = {
+  id: true,
+  nameAR: true,
+  nameEN: true,
+  email: true,
+  phone: true,
+  specialty: true,
+  accountName: true,
+};
+
+const personSelect = { id: true, name: true, email: true, phone: true };
+
+// One select for every list endpoint.
+const coachingReportSelect = {
+  id: true,
+  visitDate: true,
+  visitDuration: true,
+  visitLocation: true,
+  performanceRating: true,
+  visitPros: true,
+  visitCons: true,
+  recommendations: true,
+  actionItems: true,
+  notes: true,
+  repComment: true,
+  repAccepted: true,
+  createdAt: true,
+  rep: { select: personSelect },
+  // Legacy single doctor (old reports); kept for backward compatibility.
+  doctor: { select: doctorSelect },
+  doctors: {
+    select: { note: true, doctor: { select: doctorSelect } },
+    orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+  },
+  createdBy: { select: personSelect },
+};
+
+// Prefer the join table, fall back to the legacy column. `doctor` stays as the
+// first doctor so older clients keep working.
+function serializeCoachingReport(report) {
+  const doctors = resolveCoachingDoctors(report);
+  return { ...report, doctors, doctor: doctors[0] ?? null };
+}
 
 const addCoachingReport = async (req, res, next) => {
   try {
-    const {
-      repId,
-      doctorId,
-      visitDate,
-      visitDuration,
-      visitLocation,
-      performanceRating,
-      visitPros,
-      visitCons,
-      recommendations,
-      actionItems,
-      notes,
-    } = req.body;
+    const { repId } = req.body;
 
-    const rep = await prisma.user.findUnique({ where: { id: repId } });
+    const rep =
+      typeof repId === "string" && repId.trim()
+        ? await prisma.user.findUnique({ where: { id: repId } })
+        : null;
     if (!rep || !canManageUser(req.user, rep) || rep.id === req.user.id)
       return next(new ApiError("Select a representative from your team", 403));
-    const score = number(performanceRating, "Performance rating", {
-      min: 1,
-      integer: true,
-    });
-    if (score > 5)
-      return next(
-        new ApiError("Performance rating must be between 1 and 5", 400),
-      );
-    date(visitDate, "Visit date");
-    text(visitDuration, "Duration");
-    text(visitLocation, "Location");
 
-    const data = await prisma.coachingReport.create({
+    const fields = validateCoachingReportBody(req.body);
+    const requestedDoctors = normalizeCoachingDoctors(req.body);
+    const foundDoctors = await prisma.doctor.findMany({
+      where: { id: { in: requestedDoctors.map((d) => d.doctorId) } },
+      select: { id: true, isActive: true },
+    });
+    assertCoachingDoctorsUsable(requestedDoctors, foundDoctors);
+
+    // Report + doctor rows are one nested write (atomic). createdAt is staggered
+    // so the selection order is preserved when reading back.
+    const base = Date.now();
+    const created = await prisma.coachingReport.create({
       data: {
-        repId,
-        doctorId,
+        repId: rep.id,
         createdById: req.user.id,
-        visitDate: new Date(visitDate),
-        visitDuration,
-        visitLocation,
-        performanceRating,
-        visitPros,
-        visitCons,
-        recommendations,
-        actionItems,
-        notes,
+        ...fields,
+        // The column is still NOT NULL (no schema change): "" means "not provided".
+        visitLocation: fields.visitLocation ?? "",
+        doctors: {
+          create: requestedDoctors.map(({ doctorId, note }, index) => ({
+            doctorId,
+            note,
+            createdAt: new Date(base + index),
+          })),
+        },
       },
+      select: coachingReportSelect,
     });
     res.status(201).json({
       status: "success",
       message: "Data created successfully",
-      data: data,
+      data: serializeCoachingReport(created),
     });
   } catch (error) {
     console.error(error);
@@ -135,229 +173,71 @@ const responseToCoachingReport = async (req, res, next) => {
   }
 };
 
-const getMyCoachingReport = async (req, res, next) => {
+// Shared list handler. `scope` is the role-specific base filter.
+async function listCoachingReports(req, res, next, scope) {
   try {
-    const apiFeatures = new ApiFeatures(req.query, "CoachingReport");
-    const { queryObj, pagination } = apiFeatures.applyFeatures(req.query);
+    // `status` and `keyword` are handled here (ApiFeatures rejects unknown filters).
+    const { status, keyword, ...rest } = req.query;
+    const apiFeatures = new ApiFeatures(rest, "CoachingReport");
+    const { queryObj, pagination } = apiFeatures.applyFeatures(rest);
 
-    const whereClause = {
-      ...queryObj.where,
-      createdById: req.user.id,
+    const baseWhere = {
+      AND: [
+        queryObj.where,
+        scope,
+        buildCoachingKeywordWhere(keyword),
+      ].filter((clause) => clause && Object.keys(clause).length > 0),
     };
+    const statusWhere = coachingStatusWhere(status);
+    const whereClause = statusWhere
+      ? { AND: [baseWhere, statusWhere] }
+      : baseWhere;
 
-    const totalDocuments = await prisma.coachingReport.count({
-      where: whereClause,
-    });
-
-    const data = await prisma.coachingReport.findMany({
-      where: whereClause,
-      select: {
-        id: true,
-        visitDate: true,
-        visitDuration: true,
-        visitLocation: true,
-        performanceRating: true,
-        visitPros: true,
-        visitCons: true,
-        recommendations: true,
-        actionItems: true,
-        notes: true,
-        repComment: true,
-        repAccepted: true,
-        createdAt: true,
-        rep: {
-          select: {
-            id: true,
-            name: true,
-            email: true,
-            phone: true,
-          },
-        },
-        doctor: {
-          select: {
-            id: true,
-            nameAR: true,
-            nameEN: true,
-            email: true,
-            phone: true,
-          },
-        },
-        createdBy: {
-          select: {
-            id: true,
-            name: true,
-            email: true,
-            phone: true,
-          },
-        },
-      },
-      orderBy: queryObj.orderBy || { createdAt: "desc" },
-      take: queryObj.take,
-      skip: queryObj.skip,
-    });
-
-    const paginationData = paginationResults(pagination, totalDocuments);
+    // Counts cover the whole filtered set (scope + keyword), not just this page.
+    const [totalCount, pendingCount, completedCount, results, data] =
+      await Promise.all([
+        prisma.coachingReport.count({ where: baseWhere }),
+        prisma.coachingReport.count({
+          where: { AND: [baseWhere, coachingStatusWhere("pending")] },
+        }),
+        prisma.coachingReport.count({
+          where: { AND: [baseWhere, coachingStatusWhere("completed")] },
+        }),
+        prisma.coachingReport.count({ where: whereClause }),
+        prisma.coachingReport.findMany({
+          where: whereClause,
+          select: coachingReportSelect,
+          orderBy: queryObj.orderBy || { createdAt: "desc" },
+          take: queryObj.take,
+          skip: queryObj.skip,
+        }),
+      ]);
 
     res.status(200).json({
       status: "success",
       message: "Data fetched successfully",
-      results: totalDocuments,
-      pagination: paginationData,
-      data: data,
+      // `results` is the size of the (status-filtered) set, used for pagination.
+      results,
+      totalCount,
+      pendingCount,
+      completedCount,
+      pagination: paginationResults(pagination, results),
+      data: data.map(serializeCoachingReport),
     });
   } catch (error) {
     console.error(error);
     next(error);
   }
-};
+}
 
-const getAllCoachingReport = async (req, res, next) => {
-  try {
-    const apiFeatures = new ApiFeatures(req.query, "CoachingReport");
-    const { queryObj, pagination } = apiFeatures.applyFeatures(req.query);
-    const whereClause = { ...queryObj.where, rep: userScope(req.user) };
+const getMyCoachingReport = (req, res, next) =>
+  listCoachingReports(req, res, next, { createdById: req.user.id });
 
-    const totalDocuments = await prisma.coachingReport.count({
-      where: whereClause,
-    });
+const getAllCoachingReport = (req, res, next) =>
+  listCoachingReports(req, res, next, { rep: userScope(req.user) });
 
-    const data = await prisma.coachingReport.findMany({
-      where: whereClause,
-      select: {
-        id: true,
-        visitDate: true,
-        visitDuration: true,
-        visitLocation: true,
-        performanceRating: true,
-        visitPros: true,
-        visitCons: true,
-        recommendations: true,
-        actionItems: true,
-        notes: true,
-        repComment: true,
-        repAccepted: true,
-        createdAt: true,
-        rep: {
-          select: {
-            id: true,
-            name: true,
-            email: true,
-            phone: true,
-          },
-        },
-        doctor: {
-          select: {
-            id: true,
-            nameAR: true,
-            nameEN: true,
-            email: true,
-            phone: true,
-          },
-        },
-        createdBy: {
-          select: {
-            id: true,
-            name: true,
-            email: true,
-            phone: true,
-          },
-        },
-      },
-      orderBy: queryObj.orderBy || { createdAt: "desc" },
-      take: queryObj.take,
-      skip: queryObj.skip,
-    });
-
-    const paginationData = paginationResults(pagination, totalDocuments);
-
-    res.status(200).json({
-      status: "success",
-      message: "Data fetched successfully",
-      results: totalDocuments,
-      pagination: paginationData,
-      data: data,
-    });
-  } catch (error) {
-    console.error(error);
-    next(error);
-  }
-};
-
-const getRepCoachingReport = async (req, res, next) => {
-  try {
-    const apiFeatures = new ApiFeatures(req.query, "CoachingReport");
-    const { queryObj, pagination } = apiFeatures.applyFeatures(req.query);
-
-    const whereClause = {
-      ...queryObj.where,
-      repId: req.user.id,
-    };
-
-    const totalDocuments = await prisma.coachingReport.count({
-      where: whereClause,
-    });
-
-    const data = await prisma.coachingReport.findMany({
-      where: whereClause,
-      select: {
-        id: true,
-        visitDate: true,
-        visitDuration: true,
-        visitLocation: true,
-        performanceRating: true,
-        visitPros: true,
-        visitCons: true,
-        recommendations: true,
-        actionItems: true,
-        notes: true,
-        repComment: true,
-        repAccepted: true,
-        createdAt: true,
-        rep: {
-          select: {
-            id: true,
-            name: true,
-            email: true,
-            phone: true,
-          },
-        },
-        doctor: {
-          select: {
-            id: true,
-            nameAR: true,
-            nameEN: true,
-            email: true,
-            phone: true,
-          },
-        },
-        createdBy: {
-          select: {
-            id: true,
-            name: true,
-            email: true,
-            phone: true,
-          },
-        },
-      },
-      orderBy: queryObj.orderBy || { createdAt: "desc" },
-      take: queryObj.take,
-      skip: queryObj.skip,
-    });
-
-    const paginationData = paginationResults(pagination, totalDocuments);
-
-    res.status(200).json({
-      status: "success",
-      message: "Data fetched successfully",
-      results: totalDocuments,
-      pagination: paginationData,
-      data: data,
-    });
-  } catch (error) {
-    console.error(error);
-    next(error);
-  }
-};
+const getRepCoachingReport = (req, res, next) =>
+  listCoachingReports(req, res, next, { repId: req.user.id });
 
 export {
   addCoachingReport,

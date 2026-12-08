@@ -6,10 +6,11 @@ import { formatDateOnly } from "@/lib/utils";
 
 export type CreateCoachingReportDto = {
   repId: string;
-  doctorId: string;
+  // One session can cover several doctors (each with an optional note).
+  doctors: { doctorId: string; note?: string }[];
   visitDate: string; // ISO date string
   visitDuration: string;
-  visitLocation: string;
+  visitLocation?: string; // optional: falls back to the doctors' facilities
   performanceRating: number;
   visitPros: string[];
   visitCons: string[];
@@ -35,10 +36,10 @@ export async function createCoachingReport(
  */
 export async function createCoachingReportAction(data: {
   repId: string;
-  doctorId: string;
+  doctors: { doctorId: string; note?: string }[];
   visitDate: Date;
   visitDuration: string;
-  visitLocation: string;
+  visitLocation?: string;
   performanceRating: number;
   visitPros: string;
   visitCons: string;
@@ -50,10 +51,15 @@ export async function createCoachingReportAction(data: {
     // Transform data to match API requirements
     const payload: CreateCoachingReportDto = {
       repId: data.repId,
-      doctorId: data.doctorId,
+      doctors: data.doctors.map(({ doctorId, note }) => ({
+        doctorId,
+        ...(note?.trim() ? { note: note.trim() } : {}),
+      })),
       visitDate: formatDateOnly(data.visitDate),
       visitDuration: data.visitDuration,
-      visitLocation: data.visitLocation,
+      ...(data.visitLocation?.trim()
+        ? { visitLocation: data.visitLocation.trim() }
+        : {}),
       performanceRating: data.performanceRating,
       // Split by newlines and filter empty lines
       visitPros: data.visitPros

@@ -49,7 +49,7 @@ export default function JointVisitReviewCard({
         </div>
         <div className="flex min-w-0 flex-1 flex-col">
           <h2 className="text-gp-navy-900 text-base leading-6 font-semibold">
-            {review.repName} & Dr. {review.doctorName}
+            {review.repName} & {review.doctorName}
           </h2>
           <div className="text-gp-text-secondary mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm leading-5">
             <span className="flex items-center gap-1.5">

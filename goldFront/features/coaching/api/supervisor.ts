@@ -10,41 +10,12 @@ import {
   getSaudiYearMonthKey,
   parseDateValue,
 } from "@/lib/utils";
+import {
+  getReportDoctors,
+  type CoachingReportApiResponse,
+} from "../lib/mappers";
 
-type SupervisorCoachingReportResponse = {
-  id: string;
-  visitDate: string;
-  visitDuration: string;
-  visitLocation: string;
-  performanceRating: number;
-  visitPros: string[];
-  visitCons: string[];
-  recommendations: string;
-  actionItems: string[];
-  notes: string;
-  repComment: string | null;
-  repAccepted: boolean;
-  createdAt: string;
-  rep: {
-    id: string;
-    name: string;
-    email: string;
-    phone: string;
-  };
-  doctor: {
-    id: string;
-    nameAR?: string | null;
-    nameEN?: string | null;
-    email: string;
-    phone: string;
-  };
-  createdBy: {
-    id: string;
-    name: string;
-    email: string;
-    phone: string;
-  };
-};
+type SupervisorCoachingReportResponse = CoachingReportApiResponse;
 
 type ApiResponse = {
   status: string;
@@ -64,12 +35,6 @@ function getInitials(name: string): string {
 
 function getStatus(rating: number): "Excellent" | "Needs Improvement" {
   return rating >= 4 ? "Excellent" : "Needs Improvement";
-}
-
-function getDoctorDisplayName(
-  doctor: SupervisorCoachingReportResponse["doctor"],
-) {
-  return doctor.nameEN || doctor.nameAR || "Unknown doctor";
 }
 
 export async function getSupervisorCoachingReportsAction(
@@ -93,23 +58,30 @@ export async function getSupervisorCoachingReportsAction(
     );
 
     // Map API response to JointVisitReview format
-    const reports: JointVisitReview[] = response.data.map((report) => ({
+    const reports: JointVisitReview[] = response.data.map((report) => {
+      const doctors = getReportDoctors(report);
+      const facilities = Array.from(
+        new Set(doctors.map((d) => d.facility).filter(Boolean)),
+      ).join(", ");
+      return {
       id: report.id,
       repName: report.rep.name,
       repInitials: getInitials(report.rep.name),
-      doctorName: getDoctorDisplayName(report.doctor),
+      doctorName: doctors.map((d) => d.name).join(", ") || "Unknown doctor",
+      doctors,
       date: formatSaudiDateDisplay(parseDateValue(report.visitDate)),
       duration: report.visitDuration,
-      location: report.visitLocation,
-      specialty: "General", // Not provided in API, using default
+      location: report.visitLocation?.trim() || facilities,
+      specialty: doctors[0]?.specialty ?? "General",
       status: getStatus(report.performanceRating),
       performanceRating: report.performanceRating,
       whatWentWell: report.visitPros,
       areasForImprovement: report.visitCons,
       recommendations: report.recommendations,
       actionItems: report.actionItems,
-      overallNotes: report.notes,
-    }));
+      overallNotes: report.notes ?? "",
+      };
+    });
 
     // Calculate stats
     const totalReports = reports.length;

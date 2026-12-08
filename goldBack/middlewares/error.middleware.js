@@ -16,14 +16,24 @@ export default function globalError(err, req, res, next) {
       "Some fields are invalid. Check the form and try again.",
       400,
     );
-  else if (err.code === "LIMIT_FILE_SIZE")
+  else if (err.code === "P2021" || err.code === "P2022") {
+    // A table/column is missing: the database was not migrated to this code version.
+    console.error(
+      `Prisma schema mismatch (${err.code}): ${JSON.stringify(err.meta ?? {})}`,
+    );
+    err = new ApiError(
+      "The database is missing a required update. Please contact support.",
+      500,
+    );
+    err.exposeMessage = true;
+  } else if (err.code === "LIMIT_FILE_SIZE")
     err = new ApiError("File exceeds the permitted upload size", 413);
   else if (err.name === "MulterError")
     err = new ApiError("Too many files or an unexpected file field", 400);
   const statusCode = err.statusCode || err.status || 500;
   const numeric = typeof statusCode === "number" ? statusCode : 500;
   const message =
-    numeric >= 500
+    numeric >= 500 && !err.exposeMessage
       ? "An unexpected error occurred. Please try again."
       : err.message;
   res.status(numeric).json({

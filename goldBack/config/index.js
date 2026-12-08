@@ -24,7 +24,11 @@ const MAX_BACKDATE_DAYS =
     ? parsedMaxBackdateDays
     : null;
 
+// Most doctors one coaching session can cover (mirrored in goldFront coaching constants).
+const MAX_COACHING_DOCTORS = 10;
+
 export {
+  MAX_COACHING_DOCTORS,
   PORT,
   CLIENT_URL,
   MANAGER_EMAIL,
