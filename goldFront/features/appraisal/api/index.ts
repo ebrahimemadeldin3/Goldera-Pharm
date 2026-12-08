@@ -191,3 +191,47 @@ export async function approveAppraisalAction(appraisalId: string): Promise<{
     };
   }
 }
+
+/**
+ * Server action: early duplicate check for the New Appraisal form. Uses the same
+ * Riyadh-quarter logic (and legacy rows) as the create endpoint.
+ */
+export async function checkAppraisalExistsAction(
+  repId: string,
+  period: string,
+): Promise<{
+  success: boolean;
+  exists?: boolean;
+  quarter?: string;
+  status?: Review["status"];
+  error?: ActionError;
+}> {
+  try {
+    const response = await apiFetch<{
+      data: {
+        exists: boolean;
+        quarter: string;
+        appraisal: { id: string; status: Review["status"] } | null;
+      };
+    }>(
+      `/api/appraisals/exists${buildPaginationQuery({ repId, period })}`,
+      { method: "GET" },
+    );
+    return {
+      success: true,
+      exists: response.data.exists,
+      quarter: response.data.quarter,
+      status: response.data.appraisal?.status,
+    };
+  } catch (error) {
+    const err = error as ApiError;
+    return {
+      success: false,
+      error: {
+        message: err.message || "Failed to check existing appraisals",
+        code: err.code || "CHECK_ERROR",
+        statusCode: err.statusCode,
+      },
+    };
+  }
+}

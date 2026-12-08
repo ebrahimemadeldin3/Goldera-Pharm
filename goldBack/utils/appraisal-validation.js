@@ -8,7 +8,11 @@ import {
   POTENTIAL_PERIODS,
   PROPOSED_GRADES,
 } from "../config/appraisal-catalog.js";
-import { getCurrentSaudiDateTime, getSaudiDateKey } from "./working-week.js";
+import {
+  addSaudiDays,
+  getCurrentSaudiDateTime,
+  getSaudiDateKey,
+} from "./working-week.js";
 
 const isPlainObject = (value) =>
   value !== null && typeof value === "object" && !Array.isArray(value);
@@ -241,6 +245,18 @@ export function validateAppraisalDetails(body = {}) {
 }
 
 /* ------------------------------- workflow ----------------------------------- */
+
+/**
+ * Date filter matching every appraisal of a (Riyadh) quarter. Shared by the
+ * create endpoint (409 guard) and the early "exists" check so both agree,
+ * legacy rows included.
+ */
+export function quarterPeriodFilter(period) {
+  return {
+    gte: new Date(`${period.startKey}T00:00:00.000Z`),
+    lt: new Date(`${addSaudiDays(period.endKey, 1)}T00:00:00.000Z`),
+  };
+}
 
 export const APPRAISAL_STATUS = Object.freeze({
   LEGACY: "LEGACY",

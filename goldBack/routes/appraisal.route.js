@@ -8,6 +8,7 @@ import {
   getRepAppraisals,
   acknowledgeAppraisal,
   approveAppraisal,
+  checkAppraisalExists,
 } from "../controllers/appraisal.controller.js";
 import { guard, allowedTo } from "../middlewares/auth.middleware.js";
 
@@ -16,6 +17,7 @@ router.use(guard);
 router.post("/", allowedTo("MANAGER"), addAppraisal);
 router.get("/", allowedTo("MANAGER"), getAppraisals);
 router.get("/rep", allowedTo("MEDICAL_REP"), getRepAppraisals);
+router.get("/exists", allowedTo("MANAGER"), checkAppraisalExists);
 router.get("/:id", allowedTo("MEDICAL_REP", "MANAGER"), getAppraisal);
 // Employee acknowledgement. `PATCH /:id` is kept for the previous client;
 // a MANAGER reaching it gets a 403 from the handler.

@@ -25,6 +25,7 @@ import {
 import { Textarea } from "@/components/ui/textarea";
 import {
   CalendarDays,
+  CircleAlert,
   ClipboardCheck,
   Loader2,
   Star,
@@ -36,7 +37,7 @@ import {
   createAppraisalSchema,
   type CreateAppraisalFormValues,
 } from "../lib/schemas";
-import { createAppraisalAction } from "../api";
+import { checkAppraisalExistsAction, createAppraisalAction } from "../api";
 import { getManagerTeamAction } from "@/features/team/api";
 import type { User } from "@/features/team/lib/types";
 import { toast } from "@/lib/utils/toast";
@@ -59,7 +60,12 @@ import {
   scoreHex,
 } from "../lib/bands";
 import { selectableQuarters } from "../lib/utils";
-import type { CreateAppraisalDto, CriterionScores } from "../lib/types";
+import { STATUS_LABELS } from "./AppraisalDetailDialog";
+import type {
+  AppraisalStatus,
+  CreateAppraisalDto,
+  CriterionScores,
+} from "../lib/types";
 
 // ─── Static config ────────────────────────────────────────────────────────────
 
@@ -521,6 +527,12 @@ export function NewAppraisalDialog() {
   const [activeStep, setActiveStep] = useState(0);
   const [reps, setReps] = useState<User[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  // Existing appraisal for the selected employee + quarter (early duplicate check)
+  const [duplicate, setDuplicate] = useState<{
+    key: string;
+    quarter: string;
+    status: AppraisalStatus;
+  } | null>(null);
 
   const bodyRef = useRef<HTMLDivElement>(null);
   const progressRef = useRef<HTMLSpanElement>(null);
@@ -542,6 +554,34 @@ export function NewAppraisalDialog() {
     resolver: zodResolver(createAppraisalSchema),
     defaultValues: buildDefaults(),
   });
+
+  const watchedRepId = useWatch({ control, name: "repId" });
+  const watchedPeriod = useWatch({ control, name: "period" });
+  const selectionKey = `${watchedRepId}|${watchedPeriod}`;
+  // The warning only counts while it belongs to the current selection, so it
+  // clears at once when the employee or quarter changes.
+  const activeDuplicate =
+    duplicate && duplicate.key === selectionKey ? duplicate : null;
+
+  useEffect(() => {
+    if (!watchedRepId || !watchedPeriod) return;
+    let cancelled = false;
+    checkAppraisalExistsAction(watchedRepId, watchedPeriod).then((result) => {
+      if (cancelled) return;
+      setDuplicate(
+        result.success && result.exists && result.status
+          ? {
+              key: `${watchedRepId}|${watchedPeriod}`,
+              quarter: result.quarter ?? "",
+              status: result.status,
+            }
+          : null,
+      );
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [watchedRepId, watchedPeriod]);
 
   const scoreErrors = (errors.scores ?? {}) as Record<
     string,
@@ -572,6 +612,7 @@ export function NewAppraisalDialog() {
   }
 
   function scrollToStep(index: number) {
+    if (index > 0 && activeDuplicate) return;
     const body = bodyRef.current;
     const el = stepRefs.current[index];
     if (!body || !el) return;
@@ -580,6 +621,7 @@ export function NewAppraisalDialog() {
 
   function resetAll() {
     reset(buildDefaults());
+    setDuplicate(null);
     activeStepRef.current = 0;
     setActiveStep(0);
   }
@@ -653,6 +695,7 @@ export function NewAppraisalDialog() {
   }
 
   function onSubmit(values: CreateAppraisalFormValues) {
+    if (activeDuplicate) return;
     const scores = Object.fromEntries(
       APPRAISAL_CRITERIA_KEYS.map((key) => [key, values.scores[key]]),
     ) as CriterionScores;
@@ -764,10 +807,11 @@ export function NewAppraisalDialog() {
                   key={step.number}
                   type="button"
                   onClick={() => scrollToStep(index)}
+                  disabled={index > 0 && Boolean(activeDuplicate)}
                   aria-current={activeStep === index ? "step" : undefined}
                   aria-label={`Go to step ${step.number} ${step.label}`}
                   className={cn(
-                    "h-8 cursor-pointer rounded-[9px] border text-xs font-bold transition-[background-color,border-color,color] duration-[160ms] motion-reduce:transition-none",
+                    "h-8 cursor-pointer rounded-[9px] border text-xs font-bold transition-[background-color,border-color,color] duration-[160ms] disabled:cursor-not-allowed disabled:opacity-50 motion-reduce:transition-none",
                     activeStep === index
                       ? "border-gp-gold-300 bg-gp-gold-50 text-gp-gold-700"
                       : "border-gp-border-subtle bg-gp-surface-control text-gp-text-muted hover:border-gp-gold-300 hover:text-gp-gold-700",
@@ -887,6 +931,27 @@ export function NewAppraisalDialog() {
                     </p>
                     <FieldError message={errors.period?.message} />
                   </div>
+
+                  {activeDuplicate && (
+                    <div
+                      role="alert"
+                      className="border-gp-warning-border bg-gp-warning-soft text-gp-warning flex items-start gap-2.5 rounded-[10px] border px-3.5 py-3 sm:col-span-2"
+                    >
+                      <CircleAlert
+                        className="mt-0.5 size-4 shrink-0"
+                        aria-hidden="true"
+                      />
+                      <p className="text-sm leading-5 font-medium">
+                        <span className="font-semibold">
+                          {reps.find((r) => r.id === watchedRepId)?.name ??
+                            "This employee"}
+                        </span>{" "}
+                        already has an appraisal for {activeDuplicate.quarter}{" "}
+                        ({STATUS_LABELS[activeDuplicate.status]}). Choose
+                        another employee or quarter to continue.
+                      </p>
+                    </div>
+                  )}
 
                   {HEADER_FIELDS.map(([name, label, placeholder]) => (
                     <div key={name} className="min-w-0 space-y-1.5">
@@ -1187,7 +1252,7 @@ export function NewAppraisalDialog() {
               <Button
                 form="new-appraisal-form"
                 type="submit"
-                disabled={isPending}
+                disabled={isPending || Boolean(activeDuplicate)}
                 className="appraisal-save gp-primary-action border-gp-navy-900 bg-gp-navy-900 hover:bg-gp-navy-900/95 focus-visible:ring-gp-gold-500/25 h-11 cursor-pointer rounded-[10px] border px-5 text-sm font-semibold text-white shadow-[0_8px_18px_rgba(16,29,54,0.18)] transition-[box-shadow,transform,background-color] duration-[170ms] hover:-translate-y-px hover:shadow-[0_10px_24px_rgba(16,29,54,0.22)] focus-visible:ring-[3px] focus-visible:outline-none active:translate-y-0 active:scale-[0.98] disabled:translate-y-0 disabled:cursor-not-allowed disabled:opacity-65 motion-reduce:transition-none motion-reduce:hover:translate-y-0"
               >
                 {isPending ? (

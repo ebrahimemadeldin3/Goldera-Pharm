@@ -12,6 +12,7 @@ import {
   bandForScore,
   computeOverall,
   normalizeAppraisalPeriod,
+  quarterPeriodFilter,
   validateAppraisalDetails,
   validateCriteriaScores,
   validateCriterionComments,
@@ -208,4 +209,19 @@ test("only a MANAGER approves, only from ACKNOWLEDGED, and never twice", () => {
   throwsStatus(() => assertCanApprove({ ...base, status: "APPROVED" }, manager), 409, /already approved/);
   throwsStatus(() => assertCanApprove({ ...base, status: "LEGACY" }, manager), 409);
   throwsStatus(() => assertCanApprove(null, manager), 404);
+});
+
+test("quarterPeriodFilter covers the whole Riyadh quarter, end day included", () => {
+  const q4 = normalizeAppraisalPeriod("2026-Q4", new Date("2026-12-07T09:00:00Z"));
+  const filter = quarterPeriodFilter(q4);
+  assert.equal(filter.gte.toISOString(), "2026-10-01T00:00:00.000Z");
+  assert.equal(filter.lt.toISOString(), "2027-01-01T00:00:00.000Z");
+  // Legacy rows are dated at month end (e.g. 2026-10-31) and must match; the
+  // previous quarter's end (2026-09-30) must not.
+  const inside = new Date("2026-10-31T00:00:00.000Z");
+  const outside = new Date("2026-09-30T00:00:00.000Z");
+  assert.ok(inside >= filter.gte && inside < filter.lt);
+  assert.ok(!(outside >= filter.gte && outside < filter.lt));
+  // The stored quarter-end date itself matches.
+  assert.ok(q4.period >= filter.gte && q4.period < filter.lt);
 });

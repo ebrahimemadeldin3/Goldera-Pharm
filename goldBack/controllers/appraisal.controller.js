@@ -12,6 +12,7 @@ import {
   computeOverall,
   normalizeAppraisalPeriod,
   quarterBounds,
+  quarterPeriodFilter,
   quarterOfDateKey,
   validateAppraisalDetails,
   validateCriteriaScores,
@@ -113,15 +114,8 @@ const addAppraisal = async (req, res, next) => {
       details.employeeRegion = rep.subRegion?.region?.name ?? null;
 
     // One appraisal per employee and (Riyadh) quarter.
-    const dayAfterEnd = addSaudiDays(period.endKey, 1);
     const duplicate = await prisma.appraisal.findFirst({
-      where: {
-        repId: rep.id,
-        period: {
-          gte: new Date(`${period.startKey}T00:00:00.000Z`),
-          lt: new Date(`${dayAfterEnd}T00:00:00.000Z`),
-        },
-      },
+      where: { repId: rep.id, period: quarterPeriodFilter(period) },
       select: { id: true },
     });
     if (duplicate)
@@ -391,6 +385,37 @@ const approveAppraisal = async (req, res, next) => {
       status: "success",
       message: "Appraisal approved successfully",
       data: serializeAppraisal(updated),
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/* ------------------------------ exists check -------------------------------- */
+
+// Early duplicate check for the New Appraisal form: same quarter logic as create.
+const checkAppraisalExists = async (req, res, next) => {
+  try {
+    const { repId, period } = req.query;
+    const rep =
+      typeof repId === "string" && repId.trim()
+        ? await prisma.user.findUnique({ where: { id: repId }, select: repSelect })
+        : null;
+    if (!rep || !canManageUser(req.user, rep) || rep.id === req.user.id)
+      return next(new ApiError("Select an employee from your team", 403));
+
+    const quarter = normalizeAppraisalPeriod(period);
+    const existing = await prisma.appraisal.findFirst({
+      where: { repId: rep.id, period: quarterPeriodFilter(quarter) },
+      select: { id: true, status: true },
+    });
+    res.status(200).json({
+      status: "success",
+      data: {
+        exists: Boolean(existing),
+        quarter: quarter.label,
+        appraisal: existing ? { id: existing.id, status: existing.status } : null,
+      },
     });
   } catch (error) {
     next(error);
