@@ -33,6 +33,20 @@ export const STATUS_LABELS: Record<Review["status"], string> = {
   APPROVED: "Approved",
 };
 
+// Marks the page as "printing an appraisal" so only the scoped print CSS applies.
+function printAppraisal() {
+  const body = document.body;
+  body.dataset.appraisalPrint = "true";
+  window.addEventListener(
+    "afterprint",
+    () => {
+      delete body.dataset.appraisalPrint;
+    },
+    { once: true },
+  );
+  window.print();
+}
+
 export function AppraisalDetailDialog({ review, open, onOpenChange }: Props) {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
@@ -125,7 +139,7 @@ export function AppraisalDetailDialog({ review, open, onOpenChange }: Props) {
         <DialogFooter className="appraisal-dialog-footer appraisal-print-hide border-gp-border-subtle flex-row flex-wrap items-center justify-end gap-2.5 border-t bg-white px-4 py-3.5 sm:px-5">
           <button
             type="button"
-            onClick={() => window.print()}
+            onClick={printAppraisal}
             className="appraisal-btn border-gp-border-control bg-gp-surface-card text-gp-text-secondary hover:border-gp-navy-900/20 hover:bg-gp-navy-900/5 hover:text-gp-navy-900 focus-visible:ring-gp-gold-500/25 mr-auto inline-flex h-10 cursor-pointer items-center justify-center gap-2 rounded-[10px] border px-4 text-sm font-semibold transition-[background-color,border-color,color,box-shadow,transform] duration-[170ms] focus-visible:ring-3 focus-visible:outline-none"
           >
             <Printer className="size-4" aria-hidden="true" />

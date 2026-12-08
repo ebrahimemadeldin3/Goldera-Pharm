@@ -9495,38 +9495,41 @@ input[type="password"]::-webkit-textfield-decoration-container {
   }
 }
 
-/* ── Appraisal paper form: print / Save as PDF (A4) ───────────────────────── */
+/* ── Appraisal paper form: print / Save as PDF (A4) ─────────────────────────
+   Every rule below only applies while body[data-appraisal-print] is set by the
+   "Print / Save as PDF" button (cleared on afterprint), so printing any other
+   page is unaffected. */
 .appraisal-print-only {
   display: none;
 }
 
-@media print {
-  @page {
-    size: A4;
-    margin: 12mm;
-  }
+@page appraisal {
+  size: A4;
+  margin: 12mm;
+}
 
-  body * {
+@media print {
+  body[data-appraisal-print] * {
     visibility: hidden !important;
   }
 
-  .appraisal-paper,
-  .appraisal-paper *,
-  .appraisal-print-only,
-  .appraisal-print-only * {
+  body[data-appraisal-print] .appraisal-paper,
+  body[data-appraisal-print] .appraisal-paper *,
+  body[data-appraisal-print] .appraisal-print-only,
+  body[data-appraisal-print] .appraisal-print-only * {
     visibility: visible !important;
   }
 
-  .appraisal-print-only {
+  body[data-appraisal-print] .appraisal-print-only {
     display: block;
   }
 
-  .appraisal-print-hide {
+  body[data-appraisal-print] .appraisal-print-hide {
     display: none !important;
   }
 
-  .gp-dialog-content.appraisal-dialog,
-  .appraisal-dialog {
+  body[data-appraisal-print] .appraisal-dialog {
+    page: appraisal;
     position: absolute !important;
     inset: 0 auto auto 0 !important;
     width: 100% !important;
@@ -9539,7 +9542,7 @@ input[type="password"]::-webkit-textfield-decoration-container {
     animation: none !important;
   }
 
-  .appraisal-dialog-body {
+  body[data-appraisal-print] .appraisal-dialog-body {
     overflow: visible !important;
     max-height: none !important;
     padding: 0 !important;
@@ -9547,13 +9550,13 @@ input[type="password"]::-webkit-textfield-decoration-container {
     animation: none !important;
   }
 
-  .appraisal-paper-section,
-  .appraisal-paper-category li {
+  body[data-appraisal-print] .appraisal-paper-section,
+  body[data-appraisal-print] .appraisal-paper-category li {
     break-inside: avoid;
     box-shadow: none !important;
   }
 
-  .appraisal-paper {
+  body[data-appraisal-print] .appraisal-paper {
     font-size: 11px;
   }
 }

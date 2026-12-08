@@ -302,6 +302,7 @@ function AppraisalDetailsDialog({
                   </label>
                   <Textarea
                     id="rep-appraisal-comment"
+                    dir="auto"
                     maxLength={EMPLOYEE_COMMENT_MAX}
                     value={comment}
                     onChange={(event) => setComment(event.target.value)}
