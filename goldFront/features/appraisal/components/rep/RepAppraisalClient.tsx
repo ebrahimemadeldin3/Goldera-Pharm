@@ -7,8 +7,6 @@ import {
   ClipboardCheck,
   Clock3,
   FileCheck2,
-  Gauge,
-  MessageSquare,
   SearchX,
   ShieldCheck,
   UserRound,
@@ -38,7 +36,10 @@ import { TablePaginationFooter } from "@/components/ui/table-pagination-footer";
 import { Textarea } from "@/components/ui/textarea";
 import { toast } from "@/lib/utils/toast";
 import { cn } from "@/lib/utils";
+import { BAND_TONES, bandForScore, formatScore, scoreHex } from "../../lib/bands";
+import { EMPLOYEE_COMMENT_MAX } from "../../lib/catalog";
 import type { Review } from "../../lib/types";
+import { AppraisalPaperView } from "../AppraisalPaperView";
 import { acknowledgeAppraisalAction } from "../../api/rep";
 
 type FilterKey = "all" | "pending" | "acknowledged";
@@ -70,63 +71,6 @@ const filterOptions: Array<{ id: FilterKey; label: string }> = [
   { id: "pending", label: "Pending Acknowledgement" },
   { id: "acknowledged", label: "Acknowledged" },
 ];
-
-const KPI_GROUPS = [
-  {
-    title: "Job Related Skills",
-    labels: ["Presentation Skills", "Selling Skills", "Reporting"],
-  },
-  {
-    title: "Job Knowledge Skills",
-    labels: ["Product Information", "Competitors Information"],
-  },
-  {
-    title: "Organizational Skills",
-    labels: ["Org. Value & Policy Awareness", "Utilization of Resources"],
-  },
-  {
-    title: "Interpersonal Skills",
-    labels: [
-      "Reliability & Credibility",
-      "Independence & Judgment",
-      "Team Spirit",
-      "Personal Drive",
-      "Creativity & Initiative",
-      "Broad Prospective",
-      "Communication Skills",
-      "Planning & Organizing",
-    ],
-  },
-  {
-    title: "General Factors",
-    labels: ["Appearance", "Attitude", "Timing"],
-  },
-];
-
-function scoreColor(score: number) {
-  if (score >= 85) return "#168557";
-  if (score >= 70) return "#C9A44C";
-  if (score >= 50) return "#F59E0B";
-  return "#B42318";
-}
-
-function formatAcknowledgedAt(value?: string | null) {
-  if (!value) return null;
-  return new Intl.DateTimeFormat("en-US", {
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-    hour: "numeric",
-    minute: "2-digit",
-  }).format(new Date(value));
-}
-
-function groupKpis(review: Review) {
-  return KPI_GROUPS.map((group) => ({
-    ...group,
-    items: review.kpis.filter((kpi) => group.labels.includes(kpi.label)),
-  })).filter((group) => group.items.length > 0);
-}
 
 function MetricCard({
   label,
@@ -168,19 +112,26 @@ function MetricCard({
 }
 
 function StatusBadge({ review }: { review: Review }) {
-  if (review.acknowledged) {
+  if (review.status === "SUBMITTED") {
     return (
-      <span className="inline-flex items-center gap-1.5 rounded-full border border-[#CBEFDD] bg-[#E9F8F1] px-2.5 py-1 text-xs font-bold text-[#168557]">
-        <CheckCircle2 className="size-3.5" aria-hidden="true" />
-        Acknowledged
+      <span className="inline-flex items-center gap-1.5 rounded-full border border-[#E9DDB8] bg-[#FFF8E5] px-2.5 py-1 text-xs font-bold text-[#8A6515]">
+        <Clock3 className="size-3.5" aria-hidden="true" />
+        Pending Acknowledgement
       </span>
     );
   }
-
+  if (review.status === "LEGACY" && !review.acknowledged) {
+    return (
+      <span className="inline-flex items-center gap-1.5 rounded-full border border-[#E5E8EF] bg-[#F9FAFB] px-2.5 py-1 text-xs font-bold text-[#667085]">
+        <FileCheck2 className="size-3.5" aria-hidden="true" />
+        Recorded
+      </span>
+    );
+  }
   return (
-    <span className="inline-flex items-center gap-1.5 rounded-full border border-[#E9DDB8] bg-[#FFF8E5] px-2.5 py-1 text-xs font-bold text-[#8A6515]">
-      <Clock3 className="size-3.5" aria-hidden="true" />
-      Pending Acknowledgement
+    <span className="inline-flex items-center gap-1.5 rounded-full border border-[#CBEFDD] bg-[#E9F8F1] px-2.5 py-1 text-xs font-bold text-[#168557]">
+      <CheckCircle2 className="size-3.5" aria-hidden="true" />
+      {review.status === "APPROVED" ? "Approved" : "Acknowledged"}
     </span>
   );
 }
@@ -221,26 +172,26 @@ function AppraisalCard({
               Overall Score
             </p>
             <p className="mt-1 text-3xl leading-none font-bold text-[#182033]">
-              {score}
+              {formatScore(score)}
               <span className="ml-1 text-sm font-semibold text-[#667085]">
                 / 100
               </span>
             </p>
           </div>
-          {review.statusBadge && (
-            <span className="rounded-full border border-[#CBEFDD] bg-[#E9F8F1] px-2.5 py-1 text-xs font-bold text-[#168557]">
-              {review.statusBadge}
-            </span>
-          )}
+          <span
+            className={`rounded-full border px-2.5 py-1 text-xs font-bold ${BAND_TONES[bandForScore(score).code]}`}
+          >
+            {bandForScore(score).label}
+          </span>
         </div>
         <div className="mt-3 h-2 overflow-hidden rounded-full bg-[#E5E8EF]">
           <div
             className="h-full rounded-full"
-            style={{ width: `${score}%`, backgroundColor: scoreColor(score) }}
+            style={{ width: `${score}%`, backgroundColor: scoreHex(score) }}
           />
         </div>
         <p className="mt-2 text-xs font-medium text-[#667085]">
-          {review.kpis.length} performance criteria assessed
+          {review.criteriaCount} performance criteria assessed
         </p>
       </div>
 
@@ -267,17 +218,14 @@ function AppraisalDetailsDialog({
   onOpenChange: (open: boolean) => void;
   onAcknowledged: (review: Review) => void;
 }) {
-  const [comment, setComment] = useState(() => review?.repComment?.trim() ?? "");
+  const [comment, setComment] = useState(() => review?.employeeComment?.trim() ?? "");
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [isPending, startTransition] = useTransition();
 
   if (!review) return null;
 
-  const score = Math.min(100, Math.max(0, review.overallCurrent));
-  const groups = groupKpis(review);
-  const acknowledgedAt = formatAcknowledgedAt(review.acknowledgedAt);
-  const existingComment = review.repComment?.trim();
-  const canAcknowledge = !review.acknowledged;
+  // Only a SUBMITTED appraisal can be acknowledged (once).
+  const canAcknowledge = review.status === "SUBMITTED";
 
   function handleConfirmAccept() {
     if (!review || !canAcknowledge || isPending) return;
@@ -296,12 +244,8 @@ function AppraisalDetailsDialog({
       }
 
       toast.error({
-        title: result.backendIntegrationPending
-          ? "Backend integration pending"
-          : "Unable to acknowledge appraisal",
-        description: result.backendIntegrationPending
-          ? "The frontend is ready, but the acknowledgement endpoint is not available yet."
-          : result.error?.message,
+        title: "Unable to acknowledge appraisal",
+        description: result.error?.message,
       });
       setConfirmOpen(false);
     });
@@ -335,107 +279,9 @@ function AppraisalDetailsDialog({
           </div>
 
           <div className="min-h-0 flex-1 space-y-4 overflow-y-auto bg-[#F6F8FB] p-4 sm:p-5">
-            <section className="rounded-[14px] border border-[#E5E8EF] bg-white p-4">
-              <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
-                <div className="min-w-0">
-                  <p className="text-[11px] font-bold tracking-[0.08em] text-[#667085] uppercase">
-                    Overall Performance
-                  </p>
-                  <div className="mt-2 flex flex-wrap items-end gap-2">
-                    <span className="text-4xl leading-none font-bold text-[#182033]">
-                      {score}
-                    </span>
-                    <span className="pb-1 text-sm font-semibold text-[#667085]">
-                      / 100
-                    </span>
-                    {review.statusBadge && (
-                      <span className="mb-1 rounded-full border border-[#CBEFDD] bg-[#E9F8F1] px-2.5 py-1 text-xs font-bold text-[#168557]">
-                        {review.statusBadge}
-                      </span>
-                    )}
-                  </div>
-                </div>
-                <div className="grid grid-cols-1 gap-3 text-sm sm:min-w-64">
-                  <div>
-                    <p className="text-xs font-semibold text-[#667085]">
-                      Review Date
-                    </p>
-                    <p className="mt-1 font-semibold text-[#182033]">
-                      {review.lastReview}
-                    </p>
-                  </div>
-                  <div>
-                    <p className="text-xs font-semibold text-[#667085]">
-                      Status
-                    </p>
-                    <div className="mt-1">
-                      <StatusBadge review={review} />
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </section>
+            <AppraisalPaperView review={review} />
 
-            <section className="rounded-[14px] border border-[#E5E8EF] bg-white p-4">
-              <div className="mb-4 flex items-center gap-2">
-                <Gauge className="size-4 text-[#168557]" aria-hidden="true" />
-                <h3 className="text-sm font-bold text-[#182033]">
-                  Performance Breakdown
-                </h3>
-              </div>
-              <div className="space-y-4">
-                {groups.map((group) => (
-                  <div key={group.title}>
-                    <p className="mb-2 text-xs font-bold tracking-[0.06em] text-[#667085] uppercase">
-                      {group.title}
-                    </p>
-                    <div className="grid gap-2 sm:grid-cols-2">
-                      {group.items.map((kpi) => (
-                        <div
-                          key={kpi.label}
-                          className="rounded-[10px] border border-[#EEF1F6] bg-[#FBFCFE] p-3"
-                        >
-                          <div className="flex items-center justify-between gap-3">
-                            <span className="min-w-0 text-xs font-semibold text-[#344054]">
-                              {kpi.label}
-                            </span>
-                            <span className="shrink-0 text-xs font-bold text-[#182033]">
-                              {kpi.value} / 100
-                            </span>
-                          </div>
-                          <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-[#E5E8EF]">
-                            <div
-                              className="h-full rounded-full"
-                              style={{
-                                width: `${Math.min(100, Math.max(0, kpi.value))}%`,
-                                backgroundColor: scoreColor(kpi.value),
-                              }}
-                            />
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </section>
-
-            <section className="rounded-[14px] border border-[#E5E8EF] bg-white p-4">
-              <div className="mb-3 flex items-center gap-2">
-                <MessageSquare
-                  className="size-4 text-[#168557]"
-                  aria-hidden="true"
-                />
-                <h3 className="text-sm font-bold text-[#182033]">
-                  Manager Feedback
-                </h3>
-              </div>
-              <p className="min-h-20 rounded-[10px] border border-[#EEF1F6] bg-[#FBFCFE] p-3 text-sm leading-6 whitespace-pre-wrap text-[#344054]">
-                {review.feedbackComments?.trim() ||
-                  "No manager feedback comments were provided."}
-              </p>
-            </section>
-
+            {canAcknowledge && (
             <section className="rounded-[14px] border border-[#E5E8EF] bg-white p-4">
               <div className="mb-3 flex items-center gap-2">
                 <UserRound
@@ -447,17 +293,7 @@ function AppraisalDetailsDialog({
                 </h3>
               </div>
 
-              {review.acknowledged ? (
-                <div className="rounded-[10px] border border-[#CBEFDD] bg-[#F7FCFA] p-3">
-                  <p className="font-semibold text-[#168557]">
-                    Acknowledged{acknowledgedAt ? ` on ${acknowledgedAt}` : ""}
-                  </p>
-                  <p className="mt-2 text-sm leading-6 whitespace-pre-wrap text-[#344054]">
-                    {existingComment || "No response comment was submitted."}
-                  </p>
-                </div>
-              ) : (
-                <>
+                              <>
                   <label
                     htmlFor="rep-appraisal-comment"
                     className="text-xs font-semibold text-[#667085]"
@@ -466,7 +302,7 @@ function AppraisalDetailsDialog({
                   </label>
                   <Textarea
                     id="rep-appraisal-comment"
-                    maxLength={1000}
+                    maxLength={EMPLOYEE_COMMENT_MAX}
                     value={comment}
                     onChange={(event) => setComment(event.target.value)}
                     placeholder="Share your feedback or acknowledgement..."
@@ -478,12 +314,12 @@ function AppraisalDetailsDialog({
                       appraisal.
                     </p>
                     <span className="text-xs font-semibold text-[#98A2B3]">
-                      {comment.length} / 1000
+                      {comment.length} / {EMPLOYEE_COMMENT_MAX}
                     </span>
                   </div>
                 </>
-              )}
             </section>
+            )}
           </div>
 
           <DialogFooter className="border-t border-[#E5E8EF] bg-white px-4 py-3.5 sm:px-5">
@@ -559,7 +395,7 @@ export function RepAppraisalClient({
   const counts = useMemo(
     () => ({
       all: reviews.length,
-      pending: reviews.filter((review) => !review.acknowledged).length,
+      pending: reviews.filter((review) => review.status === "SUBMITTED").length,
       acknowledged: reviews.filter((review) => review.acknowledged).length,
     }),
     [reviews],
@@ -580,7 +416,7 @@ export function RepAppraisalClient({
 
   const visibleReviews = useMemo(() => {
     if (filter === "pending") {
-      return reviews.filter((review) => !review.acknowledged);
+      return reviews.filter((review) => review.status === "SUBMITTED");
     }
     if (filter === "acknowledged") {
       return reviews.filter((review) => review.acknowledged);

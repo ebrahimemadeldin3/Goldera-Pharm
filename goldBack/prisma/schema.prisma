@@ -54,6 +54,7 @@ model User {
   repCoachings        CoachingReport[] @relation("repCoaching")
   appraisalsByManager Appraisal[]      @relation("appraisalManager")
   appraisalsForRep    Appraisal[]      @relation("appraisalRep")
+  appraisalsApproved  Appraisal[]      @relation("appraisalApprover")
   forecasts           forecast[]
 }
 
@@ -362,13 +363,55 @@ model Appraisal {
   timing                       Int?
   acknowledged                 Boolean   @default(false)
   acknowledgedAt               DateTime?
+  // The employee's own comment ("Comments of Employee" on the paper form).
   acknowledgementComment       String?
+
+  // Workflow. Rows created before the paper form are LEGACY (no workflow, no notifications).
+  status           AppraisalStatus @default(LEGACY)
+  appraiserSignedAt DateTime?
+  approvedBy       User?     @relation("appraisalApprover", fields: [approvedById], references: [id])
+  approvedById     String?
+  approvedAt       DateTime?
+
+  // Server-computed result (average of the 18 criteria, exact; band from the exact average).
+  totalPoints   Int?
+  criteriaCount Int?
+  overallScore  Float?
+  overallBand   String?
+
+  // Per-criterion comments keyed by criterion key ({ "teamSpirit": "..." }).
+  criterionComments Json?
+
+  // Header snapshot (pre-filled from HR data, editable by the appraiser).
+  employeeGrade       String?
+  directManagerName   String?
+  employeeLine        String?
+  employeeRegion      String?
+  employmentDate      DateTime?
+  currentPositionDate DateTime?
+
+  // Achievements, goals and potentiality (values validated against config/appraisal-catalog.js).
+  achievements               String?
+  additionalActivities       String?
+  futureGoals                String?
+  potentialForOtherPositions String?
+  potentialPeriod            String?
+  careerDevelopment          String[]  @default([])
+  careerDevelopmentOther     String?
+  proposedGrade              String?
 
   repId     String
   managerId String
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+}
+
+enum AppraisalStatus {
+  LEGACY
+  SUBMITTED
+  ACKNOWLEDGED
+  APPROVED
 }
 
 enum ForecastStatus {

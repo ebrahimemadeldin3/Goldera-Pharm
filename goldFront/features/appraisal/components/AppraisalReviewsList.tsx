@@ -1,6 +1,7 @@
 "use client";
 
-import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, useTransition } from "react";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import {
   BriefcaseMedical,
   ClipboardList,
@@ -12,7 +13,9 @@ import {
 import type { LucideIcon } from "lucide-react";
 import { TablePaginationFooter } from "@/components/ui/table-pagination-footer";
 import { cn } from "@/lib/utils";
-import type { Review } from "../lib/types";
+import { getSaudiDateParts } from "@/lib/utils";
+import type { AppraisalListCounts, Review } from "../lib/types";
+import type { AppraisalListFilters } from "../api";
 import { openAppraisalDialog } from "../lib/events";
 import { AppraisalToolbar } from "./AppraisalToolbar";
 import AppraisalCard from "./AppraisalCard";
@@ -30,7 +33,16 @@ type AppraisalReviewsListProps = {
   page?: number;
   limit?: number;
   totalCount?: number;
+  counts?: AppraisalListCounts;
+  filterOptions?: { periods: string[]; locations: string[] };
+  filters?: AppraisalListFilters;
 };
+
+// "Q4 2026" -> "2026-4" so the newest quarter sorts first.
+function sortKey(label: string) {
+  const [quarter = "", year = ""] = label.split(" ");
+  return `${year}-${quarter.replace("Q", "")}`;
+}
 
 const emptyStates: Record<
   TabId,
@@ -61,35 +73,52 @@ export function AppraisalReviewsList({
   page = 1,
   limit = 10,
   totalCount = 0,
+  counts = { all: 0, supervisors: 0, reps: 0 },
+  filterOptions = { periods: [], locations: [] },
+  filters = {},
 }: AppraisalReviewsListProps) {
-  const [period, setPeriod] = useState("all");
-  const [location, setLocation] = useState("all");
-  const [tab, setTab] = useState<TabId>("all");
-  const [query, setQuery] = useState("");
-  const deferredQuery = useDeferredValue(query);
+  const router = useRouter();
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
+  const [, startTransition] = useTransition();
+
+  // Filters live in the URL; the server filters and counts the full set.
+  const period = filters.period ?? "all";
+  const location = filters.location ?? "all";
+  const tab: TabId = filters.tab ?? "all";
+  const urlQuery = filters.query ?? "";
+  const [query, setQuery] = useState(urlQuery);
   const [revealed, setRevealed] = useState(false);
   const sectionRef = useRef<HTMLElement | null>(null);
 
-  const counts = useMemo(
-    () => ({
-      all: reviews.length,
-      supervisors: reviews.filter((review) => review.role === "Supervisor")
-        .length,
-      reps: reviews.filter((review) => review.role === "Medical Rep").length,
-    }),
-    [reviews],
-  );
+  function pushParams(updates: Record<string, string | null>) {
+    const next = new URLSearchParams(searchParams.toString());
+    for (const [key, value] of Object.entries(updates)) {
+      if (value === null || value === "" || value === "all") next.delete(key);
+      else next.set(key, value);
+    }
+    next.delete("page"); // any filter change returns to the first page
+    const qs = next.toString();
+    startTransition(() => {
+      router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
+    });
+  }
+
+  // Debounced search -> URL
+  useEffect(() => {
+    if (query.trim() === urlQuery.trim()) return;
+    const timer = setTimeout(() => pushParams({ q: query.trim() }), 350);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [query]);
 
   const periodOptions = useMemo<PeriodFilterOption[]>(() => {
-    const currentDate = new Date();
-    const currentYear = currentDate.getFullYear();
-    const currentQuarter = Math.floor(currentDate.getMonth() / 3) + 1;
+    const { year, month } = getSaudiDateParts(new Date());
+    const currentYear = Number(year);
+    const currentQuarter = Math.ceil(Number(month) / 3);
     const previousQuarter = currentQuarter === 1 ? 4 : currentQuarter - 1;
     const previousQuarterYear =
       currentQuarter === 1 ? currentYear - 1 : currentYear;
-    const actualPeriods = Array.from(
-      new Set(reviews.map((review) => review.period).filter(Boolean)),
-    ).sort((a, b) => b.localeCompare(a));
 
     return [
       { value: "all", label: "All Periods", group: "quick" },
@@ -113,83 +142,33 @@ export function AppraisalReviewsList({
         label: `Previous Year (${currentYear - 1})`,
         group: "quick",
       },
-      ...actualPeriods.map((periodLabel) => ({
-        value: periodLabel,
-        label: periodLabel,
-        group: "actual" as const,
-      })),
+      ...[...filterOptions.periods]
+        .sort((a, b) => sortKey(b).localeCompare(sortKey(a)))
+        .map((periodLabel) => ({
+          value: periodLabel,
+          label: periodLabel,
+          group: "actual" as const,
+        })),
     ];
-  }, [reviews]);
+  }, [filterOptions.periods]);
 
-  const locationOptions = useMemo(
-    () =>
-      Array.from(
-        new Set(
-          reviews
-            .map((review) => review.location?.trim())
-            .filter((locationValue): locationValue is string =>
-              Boolean(locationValue),
-            ),
-        ),
-      ).sort((a, b) => a.localeCompare(b)),
-    [reviews],
-  );
+  const locationOptions = filterOptions.locations;
 
   const selectedPeriodLabel =
     periodOptions.find((option) => option.value === period)?.label ?? period;
 
   const selectedLocationLabel = location === "all" ? "All Locations" : location;
 
-  const visible = useMemo(() => {
-    const trimmedQuery = deferredQuery.trim().toLowerCase();
-    const currentDate = new Date();
-    const currentYear = currentDate.getFullYear();
-    const currentQuarter = Math.floor(currentDate.getMonth() / 3) + 1;
-    const previousQuarter = currentQuarter === 1 ? 4 : currentQuarter - 1;
-    const previousQuarterYear =
-      currentQuarter === 1 ? currentYear - 1 : currentYear;
-
-    return reviews.filter((review) => {
-      const [reviewQuarter, reviewYearRaw] = review.period.split(" ");
-      const reviewYear = Number(reviewYearRaw);
-      const matchPeriod = (() => {
-        if (period === "all") return true;
-        if (period === "current-quarter") {
-          return review.period === `Q${currentQuarter} ${currentYear}`;
-        }
-        if (period === "previous-quarter") {
-          return review.period === `Q${previousQuarter} ${previousQuarterYear}`;
-        }
-        if (period === "current-year") return reviewYear === currentYear;
-        if (period === "previous-year") return reviewYear === currentYear - 1;
-        return review.period === period || review.period === period.toUpperCase();
-      })();
-      const matchLocation =
-        location === "all" || review.location === location;
-      const matchTab =
-        tab === "all"
-          ? true
-          : tab === "supervisors"
-            ? review.role === "Supervisor"
-            : review.role === "Medical Rep";
-      const matchQuery =
-        trimmedQuery.length === 0
-          ? true
-          : `${review.name} ${review.email} ${review.location || ""} ${review.role} ${review.managerName} ${review.period} ${reviewQuarter}`
-              .toLowerCase()
-              .includes(trimmedQuery);
-      return matchPeriod && matchLocation && matchTab && matchQuery;
-    });
-  }, [reviews, period, location, tab, deferredQuery]);
+  const visible = reviews;
 
   const activeFilterCount = useMemo(() => {
     let count = 0;
     if (period !== "all") count += 1;
     if (location !== "all") count += 1;
     if (tab !== "all") count += 1;
-    if (query.trim().length > 0) count += 1;
+    if (urlQuery.trim().length > 0) count += 1;
     return count;
-  }, [period, location, tab, query]);
+  }, [period, location, tab, urlQuery]);
 
   useEffect(() => {
     const node = sectionRef.current;
@@ -211,15 +190,13 @@ export function AppraisalReviewsList({
   }, [revealed]);
 
   function resetFilters() {
-    setPeriod("all");
-    setLocation("all");
-    setTab("all");
     setQuery("");
+    pushParams({ period: null, location: null, tab: null, q: null });
   }
 
   const emptyState = emptyStates[tab];
   const EmptyIcon = activeFilterCount > 0 ? SearchX : emptyState.icon;
-  const totalReviewCount = Math.max(totalCount, counts.all);
+  const totalReviewCount = counts.all;
 
   return (
     <section
@@ -240,22 +217,22 @@ export function AppraisalReviewsList({
           query={query}
           counts={counts}
           activeFilterCount={activeFilterCount}
-          visibleCount={visible.length}
+          visibleCount={totalCount}
           totalCount={totalReviewCount}
           periodOptions={periodOptions}
           selectedPeriodLabel={selectedPeriodLabel}
           locationOptions={locationOptions}
           selectedLocationLabel={selectedLocationLabel}
-          onChangePeriod={setPeriod}
-          onChangeLocation={setLocation}
-          onChangeTab={setTab}
+          onChangePeriod={(value) => pushParams({ period: value })}
+          onChangeLocation={(value) => pushParams({ location: value })}
+          onChangeTab={(value) => pushParams({ tab: value })}
           onChangeQuery={setQuery}
           onResetFilters={resetFilters}
         />
       </header>
 
       <div
-        key={`${period}-${location}-${tab}-${query}`}
+        key={`${period}-${location}-${tab}-${urlQuery}`}
         id="appraisal-results-panel"
         role="tabpanel"
         aria-labelledby={`appraisal-tab-${tab}`}

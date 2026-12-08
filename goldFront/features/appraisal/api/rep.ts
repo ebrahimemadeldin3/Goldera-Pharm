@@ -53,7 +53,7 @@ export async function acknowledgeAppraisal(
   data: AcknowledgeAppraisalDto,
 ): Promise<AppraisalApiResponse> {
   const response = await apiFetch<AcknowledgeAppraisalResponse>(
-    `/api/appraisals/${appraisalId}`,
+    `/api/appraisals/${appraisalId}/acknowledge`,
     {
       method: "PATCH",
       body: JSON.stringify(data),
@@ -68,8 +68,9 @@ function calculateRepAppraisalStats(
   totalCount: number,
 ): RepAppraisalStats {
   const latestScore = reviews[0]?.overallCurrent ?? null;
+  // Only workflow appraisals wait for the employee; LEGACY ones never do.
   const pendingAcknowledgement = reviews.filter(
-    (review) => !review.acknowledged,
+    (review) => review.status === "SUBMITTED",
   ).length;
 
   return {

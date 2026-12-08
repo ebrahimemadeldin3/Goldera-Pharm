@@ -51,11 +51,24 @@ router.get("/", async (req, res, next) => {
           orderBy: { updatedAt: "desc" },
           take: 20,
         }),
+        // Employee: appraisals waiting for their acknowledgement.
+        // Manager: acknowledged appraisals waiting for approval.
+        // LEGACY (pre-workflow) appraisals never notify.
         reviewing
-          ? []
+          ? req.user.role === "MANAGER"
+            ? prisma.appraisal.findMany({
+                where: {
+                  status: "ACKNOWLEDGED",
+                  rep: userScope(req.user),
+                },
+                include: { rep: { select: { name: true } } },
+                orderBy: { acknowledgedAt: "desc" },
+                take: 10,
+              })
+            : []
           : prisma.appraisal.findMany({
-              where: { repId: req.user.id },
-              orderBy: { updatedAt: "desc" },
+              where: { repId: req.user.id, status: "SUBMITTED" },
+              orderBy: { appraiserSignedAt: "desc" },
               take: 10,
             }),
         reviewing
@@ -66,13 +79,23 @@ router.get("/", async (req, res, next) => {
               take: 10,
             }),
       ]);
-    const item = (kind, record, title, message, href, type = "file") => ({
-      id: `${kind}:${record.id}:${record.updatedAt.toISOString()}`,
+    // `stamp` pins id/time to the event (e.g. the submit time) so later edits
+    // of the record never produce a new notification.
+    const item = (
+      kind,
+      record,
+      title,
+      message,
+      href,
+      type = "file",
+      stamp = record.updatedAt,
+    ) => ({
+      id: `${kind}:${record.id}:${stamp.toISOString()}`,
       title,
       message,
       href,
       type,
-      time: record.updatedAt.toISOString(),
+      time: stamp.toISOString(),
       unread: true,
     });
     const notifications = [
@@ -127,14 +150,25 @@ router.get("/", async (req, res, next) => {
         );
       }),
       ...appraisals.map((a) =>
-        item(
-          "appraisal",
-          a,
-          "Performance appraisal",
-          a.feedbackComments ||
-            "Your performance appraisal is available to review.",
-          `${prefix}/appraisal`,
-        ),
+        reviewing
+          ? item(
+              "appraisal-ack",
+              a,
+              "Appraisal awaiting approval",
+              `${a.rep?.name ?? "An employee"} acknowledged their performance appraisal.`,
+              `${prefix}/appraisal`,
+              "file",
+              a.acknowledgedAt ?? a.updatedAt,
+            )
+          : item(
+              "appraisal",
+              a,
+              "Performance appraisal",
+              "Your performance appraisal is available to review.",
+              `${prefix}/appraisal`,
+              "file",
+              a.appraiserSignedAt ?? a.updatedAt,
+            ),
       ),
       ...coachings.map((c) =>
         item(

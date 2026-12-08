@@ -467,7 +467,7 @@ export async function dashboardAppraisals(db, scope) {
     }),
     db.appraisal.count({ where }),
     db.$queryRaw(
-      Prisma.sql`SELECT CASE WHEN score < 70 THEN 'Below 70' WHEN score < 80 THEN '70–79' WHEN score < 90 THEN '80–89' ELSE '90–100' END AS label, count(*)::integer AS count FROM (SELECT (${scoreSql}) / 18.0 AS score FROM "Appraisal" WHERE "period" >= ${scope.range.start} AND "period" < ${scope.range.end} AND ${repsSql} AND ${criteriaSql}) scored GROUP BY 1 ORDER BY 1`,
+      Prisma.sql`SELECT label, count(*)::integer AS count FROM (SELECT CASE WHEN score >= 90 THEN 'Outstanding (90–100)' WHEN score >= 80 THEN 'Very Good (80–89)' WHEN score >= 70 THEN 'Good (70–79)' WHEN score >= 60 THEN 'Improvement needed (60–69)' ELSE 'Unsatisfactory (below 60)' END AS label, CASE WHEN score >= 90 THEN 1 WHEN score >= 80 THEN 2 WHEN score >= 70 THEN 3 WHEN score >= 60 THEN 4 ELSE 5 END AS ord FROM (SELECT (${scoreSql}) / 18.0 AS score FROM "Appraisal" WHERE "period" >= ${scope.range.start} AND "period" < ${scope.range.end} AND ${repsSql} AND ${criteriaSql}) scored) banded GROUP BY label, ord ORDER BY ord`,
     ),
     db.appraisal.findMany({
       where,

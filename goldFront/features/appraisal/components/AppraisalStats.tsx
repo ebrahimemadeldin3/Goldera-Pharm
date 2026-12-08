@@ -6,12 +6,12 @@ import { cn } from "@/lib/utils";
 
 type AppraisalStatsProps = {
   avgScore: number;
-  excellentCount: number;
-  improvingCount: number;
+  outstandingCount: number;
+  needsImprovementCount: number;
   totalReviews: number;
 };
 
-type ToneKey = "avg" | "excellent" | "improving" | "total";
+type ToneKey = "avg" | "outstanding" | "needsImprovement" | "total";
 
 const toneStyles: Record<
   ToneKey,
@@ -39,10 +39,10 @@ const toneStyles: Record<
     railHover: "group-hover/card:bg-gp-navy-900",
     value: "text-gp-navy-900",
   },
-  excellent: {
-    id: "excellent",
-    label: "Excellent Ratings",
-    helper: "Top-performing reviews",
+  outstanding: {
+    id: "outstanding",
+    label: "Outstanding",
+    helper: "Reviews scoring 90 or above",
     icon: Award,
     shell: "border-gp-gold-300 bg-gp-gold-50 text-gp-gold-700",
     iconHover: "group-hover/card:bg-gp-gold-100 group-hover/card:text-gp-gold-700",
@@ -50,16 +50,16 @@ const toneStyles: Record<
     railHover: "group-hover/card:bg-gp-gold-600",
     value: "text-gp-navy-900",
   },
-  improving: {
-    id: "improving",
-    label: "Improving",
-    helper: "Reviews showing positive progress",
+  needsImprovement: {
+    id: "needsImprovement",
+    label: "Needs Improvement",
+    helper: "Reviews scoring below 70",
     icon: TrendingUp,
-    shell: "border-gp-success-border bg-gp-success-soft text-gp-success",
+    shell: "border-gp-warning-border bg-gp-warning-soft text-gp-warning",
     iconHover:
-      "group-hover/card:bg-gp-success-soft group-hover/card:text-gp-success",
-    rail: "bg-gp-success",
-    railHover: "group-hover/card:bg-gp-success",
+      "group-hover/card:bg-gp-warning-soft group-hover/card:text-gp-warning",
+    rail: "bg-gp-warning",
+    railHover: "group-hover/card:bg-gp-warning",
     value: "text-gp-navy-900",
   },
   total: {
@@ -77,15 +77,15 @@ const toneStyles: Record<
 
 export function AppraisalStats({
   avgScore,
-  excellentCount,
-  improvingCount,
+  outstandingCount,
+  needsImprovementCount,
   totalReviews,
 }: AppraisalStatsProps) {
-  const cards: ToneKey[] = ["avg", "excellent", "improving", "total"];
+  const cards: ToneKey[] = ["avg", "outstanding", "needsImprovement", "total"];
   const values: Record<ToneKey, number> = {
     avg: avgScore,
-    excellent: excellentCount,
-    improving: improvingCount,
+    outstanding: outstandingCount,
+    needsImprovement: needsImprovementCount,
     total: totalReviews,
   };
 
@@ -138,7 +138,7 @@ export function AppraisalStats({
                   )}
                 >
                   {isPercent
-                    ? `${values[tone].toLocaleString()}%`
+                    ? `${(Math.round(values[tone] * 10) / 10).toFixed(1)}%`
                     : values[tone].toLocaleString()}
                 </p>
                 <p className="text-gp-text-placeholder mt-1.5 truncate text-xs font-medium">

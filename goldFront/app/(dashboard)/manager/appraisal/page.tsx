@@ -10,14 +10,32 @@ export const dynamic = "force-dynamic";
 export default async function Page({
   searchParams,
 }: {
-  searchParams?: Promise<{ page?: string; limit?: string }>;
+  searchParams?: Promise<{
+    page?: string;
+    limit?: string;
+    period?: string;
+    location?: string;
+    tab?: string;
+    q?: string;
+  }>;
 }) {
   const params = await searchParams;
 
   const page: number = params?.page ? parseInt(params.page, 10) || 1 : 1;
   const limit: number = params?.limit ? parseInt(params.limit, 10) || 10 : 10;
 
-  const result = await getAppraisalReviewsAction(page, limit);
+  const tab =
+    params?.tab === "supervisors" || params?.tab === "reps"
+      ? params.tab
+      : "all";
+  const filters = {
+    period: params?.period || "all",
+    location: params?.location || "all",
+    tab,
+    query: params?.q || "",
+  } as const;
+
+  const result = await getAppraisalReviewsAction(page, limit, filters);
 
   if (!result.success) {
     return (
@@ -37,20 +55,15 @@ export default async function Page({
 
   const reviews = result.reviews ?? [];
   const totalCount = result.totalCount ?? reviews.length;
-  const stats = result.stats ?? {
-    avgScore: 0,
-    excellentCount: 0,
-    improvingCount: 0,
-    totalReviews: 0,
-  };
+  const stats = result.stats;
 
   return (
     <PageContainer className="bg-gp-surface-page flex min-h-[calc(100vh-80px)] flex-col gap-5 overflow-x-hidden">
       <AppraisalHeader />
       <AppraisalStats
         avgScore={stats.avgScore}
-        excellentCount={stats.excellentCount}
-        improvingCount={stats.improvingCount}
+        outstandingCount={stats.outstandingCount}
+        needsImprovementCount={stats.needsImprovementCount}
         totalReviews={stats.totalReviews}
       />
       <AppraisalReviewsList
@@ -58,6 +71,9 @@ export default async function Page({
         page={page}
         limit={limit}
         totalCount={totalCount}
+        counts={result.counts}
+        filterOptions={result.filterOptions}
+        filters={filters}
       />
     </PageContainer>
   );

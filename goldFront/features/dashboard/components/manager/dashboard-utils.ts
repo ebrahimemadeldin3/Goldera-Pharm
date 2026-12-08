@@ -239,23 +239,28 @@ function filterByRepScope<T>(
   });
 }
 
+// Same five bands as the appraisal form (90/80/70/60).
 function scoreDistribution(scores: number[]) {
   return [
     {
-      label: "Below 70",
-      count: scores.filter((score) => score < 70).length,
+      label: "Outstanding (90–100)",
+      count: scores.filter((score) => score >= 90).length,
     },
     {
-      label: "70 to 79",
-      count: scores.filter((score) => score >= 70 && score < 80).length,
-    },
-    {
-      label: "80 to 89",
+      label: "Very Good (80–89)",
       count: scores.filter((score) => score >= 80 && score < 90).length,
     },
     {
-      label: "90 to 100",
-      count: scores.filter((score) => score >= 90).length,
+      label: "Good (70–79)",
+      count: scores.filter((score) => score >= 70 && score < 80).length,
+    },
+    {
+      label: "Improvement needed (60–69)",
+      count: scores.filter((score) => score >= 60 && score < 70).length,
+    },
+    {
+      label: "Unsatisfactory (below 60)",
+      count: scores.filter((score) => score < 60).length,
     },
   ];
 }

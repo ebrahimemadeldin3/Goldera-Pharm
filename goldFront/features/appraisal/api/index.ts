@@ -3,24 +3,77 @@
 import { ApiError } from "@/services/api-error";
 import { apiFetch } from "@/services/http";
 import { buildPaginationQuery } from "@/lib/utils";
-import { mapAppraisalToReview } from "../lib/utils";
+import { mapAppraisalToReview, periodToFilter } from "../lib/utils";
 import type {
   Review,
   AppraisalApiResponse,
+  AppraisalListCounts,
+  AppraisalListStats,
   GetAppraisalsResponse,
   CreateAppraisalDto,
   CreateAppraisalResponse,
 } from "../lib/types";
 
+export type AppraisalListFilters = {
+  // Review-list period option ("all", "current-quarter", "Q4 2026", ...)
+  period?: string;
+  location?: string;
+  tab?: "all" | "supervisors" | "reps";
+  query?: string;
+};
+
+type ActionError = { message: string; code: string; statusCode?: number };
+
+type AppraisalReviewsResult =
+  | {
+      success: true;
+      reviews: Review[];
+      totalCount: number; // size of the filtered set (pagination)
+      counts: AppraisalListCounts;
+      stats: AppraisalListStats;
+      filterOptions: { periods: string[]; locations: string[] };
+    }
+  | {
+      success: false;
+      error: ActionError;
+      reviews: never[];
+      totalCount: number;
+      counts: AppraisalListCounts;
+      stats: AppraisalListStats;
+      filterOptions: { periods: string[]; locations: string[] };
+    };
+
+const EMPTY_COUNTS: AppraisalListCounts = { all: 0, supervisors: 0, reps: 0 };
+const EMPTY_STATS: AppraisalListStats = {
+  totalReviews: 0,
+  avgScore: 0,
+  outstandingCount: 0,
+  needsImprovementCount: 0,
+};
+
 /**
- * Get all appraisals from the backend
+ * Get appraisals from the backend. Filters, tab counts and stats are computed
+ * on the server over the full set, not just the current page.
  */
 export async function getAppraisals(
   page?: number,
   limit?: number,
+  filters: AppraisalListFilters = {},
 ): Promise<GetAppraisalsResponse> {
+  const period = periodToFilter(filters.period ?? "all");
   return apiFetch<GetAppraisalsResponse>(
-    `/api/appraisals${buildPaginationQuery({ page, limit })}`,
+    `/api/appraisals${buildPaginationQuery({
+      page,
+      limit,
+      quarter: period.quarter,
+      year: period.year,
+      location:
+        filters.location && filters.location !== "all"
+          ? filters.location
+          : undefined,
+      tab: filters.tab && filters.tab !== "all" ? filters.tab : undefined,
+      keyword: filters.query?.trim() || undefined,
+    })}`,
     {
       method: "GET",
     },
@@ -40,114 +93,32 @@ export async function createAppraisal(
   return response.data;
 }
 
-function calculateAppraisalStats(reviews: Review[]) {
-  const avgScore =
-    reviews.length > 0
-      ? Math.round(
-          reviews.reduce((acc, review) => acc + review.overallCurrent, 0) /
-            reviews.length,
-        )
-      : 0;
-
-  return {
-    avgScore,
-    excellentCount: reviews.filter(
-      (review) => review.statusBadge === "Excellent",
-    ).length,
-    improvingCount: reviews.filter(
-      (review) => review.statusBadge === "Improving",
-    ).length,
-    totalReviews: reviews.length,
-  };
-}
-
-async function getAppraisalStatsSource(response: GetAppraisalsResponse) {
-  if ((response.results ?? response.data.length) <= response.data.length) {
-    return response.data;
-  }
-
-  const statsResponse = await getAppraisals(1, response.results);
-  return statsResponse.data;
-}
-
-/**
- * Get all appraisal reviews
- */
-export async function getAppraisalReviews(
-  page?: number,
-  limit?: number,
-): Promise<{
-  success: true;
-  reviews: Review[];
-  totalCount: number;
-  stats: {
-    avgScore: number;
-    excellentCount: number;
-    improvingCount: number;
-    totalReviews: number;
-  };
-}> {
-  try {
-    const response = await getAppraisals(page, limit);
-    const appraisals = response.data;
-    const reviews = appraisals.map(mapAppraisalToReview);
-    const statsReviews = (await getAppraisalStatsSource(response)).map(
-      mapAppraisalToReview,
-    );
-
-    return {
-      success: true,
-      reviews,
-      totalCount: response.results ?? reviews.length,
-      stats: {
-        ...calculateAppraisalStats(statsReviews),
-        totalReviews: response.results ?? statsReviews.length,
-      },
-    };
-  } catch (error) {
-    console.error("Error fetching appraisal reviews:", error);
-    throw error;
-  }
-}
-
 /**
  * Server action to get appraisal reviews
  */
 export async function getAppraisalReviewsAction(
   page?: number,
   limit?: number,
-): Promise<
-  | {
-      success: true;
-      reviews: Review[];
-      totalCount: number;
-      stats: {
-        avgScore: number;
-        excellentCount: number;
-        improvingCount: number;
-        totalReviews: number;
-      };
-    }
-  | {
-      success: false;
-      error: {
-        message: string;
-        code: string;
-        statusCode?: number;
-      };
-      reviews: never[];
-      totalCount: number;
-      stats: {
-        avgScore: number;
-        excellentCount: number;
-        improvingCount: number;
-        totalReviews: number;
-      };
-    }
-> {
+  filters: AppraisalListFilters = {},
+): Promise<AppraisalReviewsResult> {
   try {
-    return await getAppraisalReviews(page, limit);
+    const response = await getAppraisals(page, limit, filters);
+    const reviews = response.data.map(mapAppraisalToReview);
+    const counts = response.counts ?? {
+      all: response.results ?? reviews.length,
+      supervisors: 0,
+      reps: 0,
+    };
+    return {
+      success: true,
+      reviews,
+      totalCount: response.results ?? reviews.length,
+      counts,
+      stats: response.stats ?? EMPTY_STATS,
+      filterOptions: response.filterOptions ?? { periods: [], locations: [] },
+    };
   } catch (error) {
+    console.error("Error fetching appraisal reviews:", error);
     const err = error as ApiError;
     return {
       success: false,
@@ -158,12 +129,9 @@ export async function getAppraisalReviewsAction(
       },
       reviews: [],
       totalCount: 0,
-      stats: {
-        avgScore: 0,
-        excellentCount: 0,
-        improvingCount: 0,
-        totalReviews: 0,
-      },
+      counts: EMPTY_COUNTS,
+      stats: EMPTY_STATS,
+      filterOptions: { periods: [], locations: [] },
     };
   }
 }
@@ -174,11 +142,7 @@ export async function getAppraisalReviewsAction(
 export async function createAppraisalAction(data: CreateAppraisalDto): Promise<{
   success: boolean;
   data?: AppraisalApiResponse;
-  error?: {
-    message: string;
-    code: string;
-    statusCode?: number;
-  };
+  error?: ActionError;
 }> {
   try {
     const appraisal = await createAppraisal(data);
@@ -195,6 +159,33 @@ export async function createAppraisalAction(data: CreateAppraisalDto): Promise<{
       error: {
         message: err.message || "Failed to create appraisal",
         code: err.code || "CREATE_ERROR",
+        statusCode: err.statusCode,
+      },
+    };
+  }
+}
+
+/**
+ * Server action: country-manager sign-off (MANAGER only, after acknowledgement)
+ */
+export async function approveAppraisalAction(appraisalId: string): Promise<{
+  success: boolean;
+  data?: Review;
+  error?: ActionError;
+}> {
+  try {
+    const response = await apiFetch<CreateAppraisalResponse>(
+      `/api/appraisals/${appraisalId}/approve`,
+      { method: "PATCH" },
+    );
+    return { success: true, data: mapAppraisalToReview(response.data) };
+  } catch (error) {
+    const err = error as ApiError;
+    return {
+      success: false,
+      error: {
+        message: err.message || "Failed to approve appraisal",
+        code: err.code || "APPROVE_ERROR",
         statusCode: err.statusCode,
       },
     };

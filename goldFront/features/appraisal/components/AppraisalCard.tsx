@@ -11,23 +11,17 @@ import {
   Mail,
   MapPin,
   Star,
-  TrendingUp,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
 import type { Review } from "../lib/types";
-import { AppraisalDetailDialog } from "./AppraisalDetailDialog";
+import { BAND_TONES, bandForScore, formatScore, scoreHex } from "../lib/bands";
+import { AppraisalDetailDialog, STATUS_LABELS } from "./AppraisalDetailDialog";
 
 type Props = {
   review: Review;
   animationIndex?: number;
-};
-
-const STATUS_TONES: Record<string, string> = {
-  Excellent: "text-gp-success border-gp-success-border bg-gp-success-soft",
-  Good: "text-gp-gold-700 border-gp-gold-300 bg-gp-gold-50",
-  Improving: "text-gp-warning border-gp-warning-border bg-gp-warning-soft",
 };
 
 const ROLE_TONES: Record<string, string> = {
@@ -35,13 +29,6 @@ const ROLE_TONES: Record<string, string> = {
   "Medical Rep":
     "border-gp-gold-300 bg-gp-gold-50 text-gp-gold-700",
 };
-
-function scoreHex(score: number): string {
-  if (score >= 85) return "#168557";
-  if (score >= 70) return "#C9A44C";
-  if (score >= 50) return "#F59E0B";
-  return "#B42318";
-}
 
 type MetricCellProps = {
   label: string;
@@ -65,19 +52,11 @@ export default function AppraisalCard({ review, animationIndex = 0 }: Props) {
   const [detailOpen, setDetailOpen] = useState(false);
   const score = Math.min(100, Math.max(0, review.overallCurrent));
   const scoreBarColor = scoreHex(score);
-  const statusTone = review.statusBadge
-    ? STATUS_TONES[review.statusBadge]
-    : undefined;
+  const band = bandForScore(review.overallCurrent);
+  const statusTone = BAND_TONES[band.code];
   const roleTone = ROLE_TONES[review.role];
   const roleLabel =
     review.role === "Medical Rep" ? "Medical Representative" : "Supervisor";
-  const StatusIcon =
-    review.statusBadge === "Excellent"
-      ? Award
-      : review.statusBadge === "Improving"
-        ? TrendingUp
-        : Star;
-
   return (
     <Card
       className="appraisal-card appraisal-card-reveal border-gp-border-default bg-gp-surface-card shadow-gp-card group/card gap-0 overflow-hidden rounded-[16px] border py-0"
@@ -109,15 +88,18 @@ export default function AppraisalCard({ review, animationIndex = 0 }: Props) {
                 >
                   {roleLabel}
                 </span>
-                {review.statusBadge && statusTone && (
-                  <span
-                    className={cn(
-                      "inline-flex min-h-6 items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs font-semibold",
-                      statusTone,
-                    )}
-                  >
-                    <StatusIcon className="size-3" aria-hidden="true" />
-                    {review.statusBadge}
+                <span
+                  className={cn(
+                    "inline-flex min-h-6 items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs font-semibold",
+                    statusTone,
+                  )}
+                >
+                  <Star className="size-3" aria-hidden="true" />
+                  {band.label}
+                </span>
+                {review.status !== "LEGACY" && (
+                  <span className="border-gp-border-control bg-gp-surface-subtle text-gp-text-secondary inline-flex min-h-6 items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold">
+                    {STATUS_LABELS[review.status]}
                   </span>
                 )}
               </div>
@@ -133,7 +115,7 @@ export default function AppraisalCard({ review, animationIndex = 0 }: Props) {
           <MetricCell label="Appraisal / Overall Score" icon={Award}>
             <div className="flex items-baseline gap-2">
               <span className="text-gp-navy-900 text-xl leading-none font-bold">
-                {score}%
+                {formatScore(score)}
               </span>
               <span className="text-gp-text-muted text-[11px] leading-4 font-semibold">
                 of 100
@@ -142,10 +124,10 @@ export default function AppraisalCard({ review, animationIndex = 0 }: Props) {
             <div className="bg-gp-border-subtle mt-2 h-1.5 w-full overflow-hidden rounded-full">
               <div
                 role="progressbar"
-                aria-label={`Overall score for ${review.name}: ${score} percent`}
+                aria-label={`Overall score for ${review.name}: ${formatScore(score)} out of 100`}
                 aria-valuemin={0}
                 aria-valuemax={100}
-                aria-valuenow={score}
+                aria-valuenow={Math.round(score * 10) / 10}
                 className="appraisal-score-fill h-full rounded-full"
                 style={
                   {
@@ -157,17 +139,17 @@ export default function AppraisalCard({ review, animationIndex = 0 }: Props) {
             </div>
             {review.overallPrevious !== undefined && (
               <p className="text-gp-text-placeholder mt-1.5 text-[11px] font-medium">
-                Previous: {review.overallPrevious}%
+                Previous: {formatScore(review.overallPrevious)}
               </p>
             )}
           </MetricCell>
 
           <MetricCell label="Performance / Rating" icon={Star}>
             <p className="text-gp-navy-900 text-sm leading-5 font-semibold">
-              {review.statusBadge ?? "-"}
+              {band.label}
             </p>
             <p className="text-gp-text-placeholder mt-1 text-[11px] font-medium">
-              {review.kpis.length} criteria assessed
+              {review.criteriaCount} criteria assessed
             </p>
           </MetricCell>
 
