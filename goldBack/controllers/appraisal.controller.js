@@ -429,4 +429,5 @@ export {
   getRepAppraisals,
   acknowledgeAppraisal,
   approveAppraisal,
+  checkAppraisalExists,
 };
