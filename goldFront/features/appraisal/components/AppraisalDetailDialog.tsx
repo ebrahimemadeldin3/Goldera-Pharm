@@ -63,6 +63,15 @@ export function AppraisalDetailDialog({ review, open, onOpenChange }: Props) {
         toast.success({ title: "Appraisal approved" });
         setConfirming(false);
         router.refresh();
+      } else if (result.error?.statusCode === 409) {
+        // Stale view: someone else already changed this appraisal.
+        toast.error({
+          title: "This appraisal was already updated",
+          description: result.error?.message,
+        });
+        setConfirming(false);
+        onOpenChange(false);
+        router.refresh();
       } else {
         toast.error({
           title: "Couldn't approve appraisal",

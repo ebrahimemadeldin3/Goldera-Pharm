@@ -12,6 +12,16 @@ import {
 } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { FormDrawer } from "@/components/shared/FormDrawer";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
@@ -527,6 +537,7 @@ export function NewAppraisalDialog() {
   const [activeStep, setActiveStep] = useState(0);
   const [reps, setReps] = useState<User[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [confirmDiscardOpen, setConfirmDiscardOpen] = useState(false);
   // Existing appraisal for the selected employee + quarter (early duplicate check)
   const [duplicate, setDuplicate] = useState<{
     key: string;
@@ -549,7 +560,7 @@ export function NewAppraisalDialog() {
     register,
     setValue,
     getValues,
-    formState: { errors },
+    formState: { errors, isDirty },
   } = useForm<CreateAppraisalFormValues>({
     resolver: zodResolver(createAppraisalSchema),
     defaultValues: buildDefaults(),
@@ -631,9 +642,18 @@ export function NewAppraisalDialog() {
     resetAll();
   }
 
+  // Closing (X, Esc, overlay, Cancel) asks first when there is unsaved input.
+  function requestClose() {
+    if (isDirty && !isPending) {
+      setConfirmDiscardOpen(true);
+      return;
+    }
+    closeAndReset();
+  }
+
   function handleOpenChange(nextOpen: boolean) {
     if (!nextOpen) {
-      closeAndReset();
+      requestClose();
       return;
     }
     setOpen(true);
@@ -748,6 +768,7 @@ export function NewAppraisalDialog() {
   const quarters = selectableQuarters();
 
   return (
+    <>
     <FormDrawer
       open={open}
       onOpenChange={handleOpenChange}
@@ -1245,7 +1266,7 @@ export function NewAppraisalDialog() {
                 variant="outline"
                 disabled={isPending}
                 className="border-gp-border-default text-gp-text-secondary hover:border-gp-border-control hover:bg-gp-surface-control hover:text-gp-text-primary focus-visible:ring-gp-gold-500/15 h-11 cursor-pointer rounded-[10px] px-5 text-sm font-semibold transition-[background-color,border-color,color,transform] duration-[160ms] hover:-translate-y-px focus-visible:ring-[3px] focus-visible:outline-none motion-reduce:transition-none motion-reduce:hover:translate-y-0"
-                onClick={closeAndReset}
+                onClick={requestClose}
               >
                 Cancel
               </Button>
@@ -1275,5 +1296,36 @@ export function NewAppraisalDialog() {
         </>
       )}
     </FormDrawer>
+    <AlertDialog
+      open={confirmDiscardOpen}
+      onOpenChange={setConfirmDiscardOpen}
+    >
+      <AlertDialogContent className="border-gp-border-default shadow-gp-dialog rounded-[14px] border bg-white">
+        <AlertDialogHeader>
+          <AlertDialogTitle className="text-gp-navy-900">
+            Discard this appraisal?
+          </AlertDialogTitle>
+          <AlertDialogDescription className="text-gp-text-muted">
+            You have unsaved changes. If you close now, everything you entered
+            will be lost.
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel className="rounded-[10px]">
+            Keep editing
+          </AlertDialogCancel>
+          <AlertDialogAction
+            onClick={() => {
+              setConfirmDiscardOpen(false);
+              closeAndReset();
+            }}
+            className="bg-gp-navy-900 hover:bg-gp-navy-900/95 rounded-[10px] text-white"
+          >
+            Discard
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+    </>
   );
 }

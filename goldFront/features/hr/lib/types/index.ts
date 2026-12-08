@@ -122,6 +122,10 @@ export type Appraisal = {
   complianceAndRegulations: number;
   teamworkAndCollaboration: number;
   feedbackComments: string;
+  // Paper-form appraisals (absent on older API responses).
+  status?: "LEGACY" | "SUBMITTED" | "ACKNOWLEDGED" | "APPROVED";
+  overallScore?: number | null;
+  overallBand?: string | null;
   repId: string;
   managerId: string;
   createdAt: string;

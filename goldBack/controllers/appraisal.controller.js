@@ -113,38 +113,43 @@ const addAppraisal = async (req, res, next) => {
     if (!sent("employeeRegion"))
       details.employeeRegion = rep.subRegion?.region?.name ?? null;
 
-    // One appraisal per employee and (Riyadh) quarter.
-    const duplicate = await prisma.appraisal.findFirst({
-      where: { repId: rep.id, period: quarterPeriodFilter(period) },
-      select: { id: true },
-    });
-    if (duplicate)
-      return next(
-        new ApiError(
+    // One appraisal per employee and (Riyadh) quarter. The check and the create
+    // run in ONE transaction behind a transaction-scoped advisory lock keyed on
+    // employee + quarter, so simultaneous requests are serialized (the lock lives
+    // and dies with this transaction, which is safe on a pooled connection).
+    const lockKey = `appraisal:${rep.id}:${period.year}-Q${period.quarter}`;
+    const appraisal = await prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${lockKey}, 0))`;
+      const duplicate = await tx.appraisal.findFirst({
+        where: { repId: rep.id, period: quarterPeriodFilter(period) },
+        select: { id: true },
+      });
+      if (duplicate)
+        throw new ApiError(
           `An appraisal for this employee already exists for ${period.label}`,
           409,
-        ),
-      );
+        );
 
-    const appraisal = await prisma.appraisal.create({
-      data: {
-        repId: rep.id,
-        managerId: req.user.id,
-        period: period.period,
-        // Legacy columns (kept, always 0).
-        salesPerformance: 0,
-        customerRelationships: 0,
-        productKnowledge: 0,
-        complianceAndRegulations: 0,
-        teamworkAndCollaboration: 0,
-        ...scores,
-        ...overall,
-        ...details,
-        criterionComments: criterionComments ?? undefined,
-        status: APPRAISAL_STATUS.SUBMITTED,
-        appraiserSignedAt: new Date(),
-      },
-      include: appraisalInclude,
+      return tx.appraisal.create({
+        data: {
+          repId: rep.id,
+          managerId: req.user.id,
+          period: period.period,
+          // Legacy columns (kept, always 0).
+          salesPerformance: 0,
+          customerRelationships: 0,
+          productKnowledge: 0,
+          complianceAndRegulations: 0,
+          teamworkAndCollaboration: 0,
+          ...scores,
+          ...overall,
+          ...details,
+          criterionComments: criterionComments ?? undefined,
+          status: APPRAISAL_STATUS.SUBMITTED,
+          appraiserSignedAt: new Date(),
+        },
+        include: appraisalInclude,
+      });
     });
 
     res.status(201).json({

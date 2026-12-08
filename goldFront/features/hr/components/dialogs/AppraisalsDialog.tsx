@@ -8,8 +8,17 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Appraisal } from "../../lib/types";
+import { BAND_TONES, bandForScore, formatScore } from "@/features/appraisal/lib/bands";
+import type { BandCode } from "@/features/appraisal/lib/catalog";
 import { format } from "date-fns";
 import { Calendar, TrendingUp } from "lucide-react";
+
+const STATUS_TEXT: Record<NonNullable<Appraisal["status"]>, string> = {
+  LEGACY: "Recorded",
+  SUBMITTED: "Awaiting employee",
+  ACKNOWLEDGED: "Awaiting approval",
+  APPROVED: "Approved",
+};
 
 type AppraisalsDialogProps = {
   open: boolean;
@@ -24,19 +33,25 @@ export function AppraisalsDialog({
   appraisals,
   userName,
 }: AppraisalsDialogProps) {
-  const getScoreColor = (score: number) => {
-    if (score >= 80) return "text-dashboard-green";
-    if (score >= 60) return "text-gp-navy-900";
-    if (score >= 40) return "text-dashboard-orange";
-    return "text-dashboard-red";
+  // Same five bands and colours as the appraisal form (90/80/70/60).
+  const BAR_COLORS: Record<BandCode, string> = {
+    O: "bg-gp-success",
+    V: "bg-gp-success",
+    G: "bg-gp-gold-500",
+    I: "bg-gp-warning",
+    U: "bg-gp-danger",
   };
-
-  const getScoreBgColor = (score: number) => {
-    if (score >= 80) return "bg-dashboard-green";
-    if (score >= 60) return "bg-gp-navy-900";
-    if (score >= 40) return "bg-dashboard-orange";
-    return "bg-dashboard-red";
+  const TEXT_COLORS: Record<BandCode, string> = {
+    O: "text-gp-success",
+    V: "text-gp-success",
+    G: "text-gp-gold-700",
+    I: "text-gp-warning",
+    U: "text-gp-danger",
   };
+  const getScoreColor = (score: number) =>
+    TEXT_COLORS[bandForScore(score).code];
+  const getScoreBgColor = (score: number) =>
+    BAR_COLORS[bandForScore(score).code];
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -62,6 +77,56 @@ export function AppraisalsDialog({
                   appraisal.teamworkAndCollaboration) /
                   5,
               );
+
+              // Paper-form appraisals (anything but LEGACY) carry a server-computed
+              // overall result; the 5 old columns are 0 for them, so show it instead.
+              if (
+                appraisal.status &&
+                appraisal.status !== "LEGACY" &&
+                typeof appraisal.overallScore === "number"
+              ) {
+                const band = bandForScore(appraisal.overallScore);
+                return (
+                  <div
+                    key={`${appraisal.id}-${idx}`}
+                    className="rounded-lg border border-slate-200 bg-white p-4"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <div className="flex items-center gap-2">
+                        <Calendar className="h-4 w-4 text-slate-500" />
+                        <span className="font-medium text-black">
+                          {format(new Date(appraisal.period), "MMMM yyyy")}
+                        </span>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span
+                          className={`text-lg font-bold ${getScoreColor(appraisal.overallScore)}`}
+                        >
+                          {formatScore(appraisal.overallScore)}
+                        </span>
+                        <span
+                          className={`inline-flex min-h-6 items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold ${BAND_TONES[band.code]}`}
+                        >
+                          {band.label}
+                        </span>
+                        <span className="rounded-full border border-slate-200 px-2.5 py-0.5 text-xs font-semibold text-slate-600">
+                          {STATUS_TEXT[appraisal.status]}
+                        </span>
+                      </div>
+                    </div>
+                    {appraisal.feedbackComments && (
+                      <div className="bg-gp-navy-900/5 mt-3 rounded-md p-3">
+                        <p className="font-medium text-black">
+                          Summary and overall evaluation:
+                        </p>
+                        <p dir="auto" className="text-sm">
+                          {appraisal.feedbackComments}
+                        </p>
+                      </div>
+                    )}
+                  </div>
+                );
+              }
 
               return (
                 <div

@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
 import {
   Award,
   CheckCircle2,
@@ -212,11 +213,13 @@ function AppraisalDetailsDialog({
   open,
   onOpenChange,
   onAcknowledged,
+  onStale,
 }: {
   review: Review | null;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onAcknowledged: (review: Review) => void;
+  onStale: () => void;
 }) {
   const [comment, setComment] = useState(() => review?.employeeComment?.trim() ?? "");
   const [confirmOpen, setConfirmOpen] = useState(false);
@@ -248,6 +251,11 @@ function AppraisalDetailsDialog({
         description: result.error?.message,
       });
       setConfirmOpen(false);
+      if (result.error?.statusCode === 409) {
+        // Stale view: already acknowledged elsewhere. Close and reload data.
+        onOpenChange(false);
+        onStale();
+      }
     });
   }
 
@@ -389,7 +397,14 @@ export function RepAppraisalClient({
   backendIntegrationPending = false,
 }: RepAppraisalClientProps) {
   const [filter, setFilter] = useState<FilterKey>("all");
+  const router = useRouter();
   const [reviews, setReviews] = useState(initialReviews);
+  // Re-sync from the server after router.refresh() (e.g. stale 409).
+  const [syncedFrom, setSyncedFrom] = useState(initialReviews);
+  if (syncedFrom !== initialReviews) {
+    setSyncedFrom(initialReviews);
+    setReviews(initialReviews);
+  }
   const [selectedReview, setSelectedReview] = useState<Review | null>(null);
   const [acknowledgedDelta, setAcknowledgedDelta] = useState(0);
 
@@ -598,6 +613,7 @@ export function RepAppraisalClient({
           if (!open) setSelectedReview(null);
         }}
         onAcknowledged={handleAcknowledged}
+        onStale={() => router.refresh()}
       />
     </div>
   );

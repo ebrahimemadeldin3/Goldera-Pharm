@@ -88,6 +88,20 @@ export function AppraisalReviewsList({
   const tab: TabId = filters.tab ?? "all";
   const urlQuery = filters.query ?? "";
   const [query, setQuery] = useState(urlQuery);
+  // Re-sync the box when the URL param changes from outside (Back/Forward).
+  // A URL change caused by our own debounced push is skipped, so characters
+  // typed while that navigation was in flight are never overwritten.
+  const [prevUrlQuery, setPrevUrlQuery] = useState(urlQuery);
+  const [lastPushed, setLastPushed] = useState<string | null>(null);
+  if (prevUrlQuery !== urlQuery) {
+    setPrevUrlQuery(urlQuery);
+    if (lastPushed !== null && urlQuery.trim() === lastPushed) {
+      setLastPushed(null);
+    } else {
+      setLastPushed(null);
+      if (query.trim() !== urlQuery.trim()) setQuery(urlQuery);
+    }
+  }
   const [revealed, setRevealed] = useState(false);
   const sectionRef = useRef<HTMLElement | null>(null);
 
@@ -107,7 +121,10 @@ export function AppraisalReviewsList({
   // Debounced search -> URL
   useEffect(() => {
     if (query.trim() === urlQuery.trim()) return;
-    const timer = setTimeout(() => pushParams({ q: query.trim() }), 350);
+    const timer = setTimeout(() => {
+      setLastPushed(query.trim());
+      pushParams({ q: query.trim() });
+    }, 350);
     return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [query]);
