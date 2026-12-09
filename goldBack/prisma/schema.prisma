@@ -34,15 +34,16 @@ model User {
   subRegion   SubRegion? @relation(fields: [subRegionId], references: [id])
   subRegionId String?
 
-  supervisorId String? // Reps belong to a supervisor
-  managerId    String?
-  supervisor   User?     @relation("SupervisorToReps", fields: [supervisorId], references: [id])
-  manager      User?     @relation("manager", fields: [managerId], references: [id])
-  reps         User[]    @relation("SupervisorToReps")
-  visits       Visit[]
-  accompanyingVisits Visit[] @relation("VisitAccompanyingManager")
-  enteredVisits      Visit[] @relation("VisitEnteredBy")
-  requests     Request[]
+  supervisorId       String? // Reps belong to a supervisor
+  managerId          String?
+  supervisor         User?     @relation("SupervisorToReps", fields: [supervisorId], references: [id])
+  manager            User?     @relation("manager", fields: [managerId], references: [id])
+  reps               User[]    @relation("SupervisorToReps")
+  visits             Visit[]
+  accompanyingVisits Visit[]   @relation("VisitAccompanyingManager")
+  enteredVisits      Visit[]   @relation("VisitEnteredBy")
+  requests           Request[]
+  returnedLeaves     Request[] @relation("RequestReturnedBy")
 
   createdAt           DateTime         @default(now())
   updatedAt           DateTime         @updatedAt
@@ -187,6 +188,18 @@ model Request {
   leaveType      String?
   leaveDaysCount Int?
 
+  // Vacation lifecycle (approved LEAVE rows). A rep is ON_VACATION while an
+  // APPROVED leave has started (Riyadh date) and returnedAt is still null.
+  returnedAt   DateTime?
+  returnedById String?
+  returnSource ReturnSource?
+  returnedBy   User?         @relation("RequestReturnedBy", fields: [returnedById], references: [id])
+
+  // RETURN_FROM_VACATION requests point at the leave they close.
+  leaveRequestId String?
+  leaveRequest   Request?  @relation("ReturnToLeave", fields: [leaveRequestId], references: [id])
+  returnRequests Request[] @relation("ReturnToLeave")
+
   visitedCity        String?
   visitDaysCount     Int?
   totalExpenseAmount Float?
@@ -204,6 +217,8 @@ model Request {
   updatedAt  DateTime  @updatedAt
   products   Products? @relation(fields: [productsId], references: [id])
   productsId String?
+
+  @@index([leaveRequestId])
 }
 
 enum RequestType {
@@ -213,6 +228,12 @@ enum RequestType {
   SAMPLE
   LEAVE
   PERSONAL_EXPENSE
+  RETURN_FROM_VACATION
+}
+
+enum ReturnSource {
+  REQUEST
+  MANAGER_REACTIVATE
 }
 
 enum RequestStatus {
@@ -271,8 +292,8 @@ model Doctor {
   accounts   Accounts? @relation(fields: [accountsId], references: [id])
   accountsId String?
 
-  visits    Visit[]
-  coachings CoachingReport[]
+  visits           Visit[]
+  coachings        CoachingReport[]
   coachingSessions CoachingReportDoctor[] @relation("DoctorCoachingSessions")
 
   createdAt DateTime  @default(now())
@@ -293,12 +314,12 @@ model Accounts {
 }
 
 model CoachingReport {
-  id                String   @id @default(uuid())
-  rep               User     @relation("repCoaching", fields: [repId], references: [id])
+  id                String                 @id @default(uuid())
+  rep               User                   @relation("repCoaching", fields: [repId], references: [id])
   // Legacy single-doctor link. New sessions use `doctors`; kept (nullable) for old reports.
-  doctor            Doctor?  @relation(fields: [doctorId], references: [id], onDelete: Restrict)
+  doctor            Doctor?                @relation(fields: [doctorId], references: [id], onDelete: Restrict)
   doctors           CoachingReportDoctor[]
-  createdBy         User     @relation("CoachingCreatedBy", fields: [createdById], references: [id])
+  createdBy         User                   @relation("CoachingCreatedBy", fields: [createdById], references: [id])
   visitDate         DateTime
   visitDuration     String
   visitLocation     String
@@ -309,9 +330,9 @@ model CoachingReport {
   actionItems       String[]
   notes             String?
   repComment        String?
-  repAccepted       Boolean? @default(false)
-  createdAt         DateTime @default(now())
-  updatedAt         DateTime @updatedAt
+  repAccepted       Boolean?               @default(false)
+  createdAt         DateTime               @default(now())
+  updatedAt         DateTime               @updatedAt
   repId             String
   doctorId          String?
   createdById       String
@@ -367,11 +388,11 @@ model Appraisal {
   acknowledgementComment       String?
 
   // Workflow. Rows created before the paper form are LEGACY (no workflow, no notifications).
-  status           AppraisalStatus @default(LEGACY)
+  status            AppraisalStatus @default(LEGACY)
   appraiserSignedAt DateTime?
-  approvedBy       User?     @relation("appraisalApprover", fields: [approvedById], references: [id])
-  approvedById     String?
-  approvedAt       DateTime?
+  approvedBy        User?           @relation("appraisalApprover", fields: [approvedById], references: [id])
+  approvedById      String?
+  approvedAt        DateTime?
 
   // Server-computed result (average of the 18 criteria, exact; band from the exact average).
   totalPoints   Int?
@@ -396,7 +417,7 @@ model Appraisal {
   futureGoals                String?
   potentialForOtherPositions String?
   potentialPeriod            String?
-  careerDevelopment          String[]  @default([])
+  careerDevelopment          String[] @default([])
   careerDevelopmentOther     String?
   proposedGrade              String?
 
