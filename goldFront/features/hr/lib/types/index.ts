@@ -1,5 +1,6 @@
 import type { PaginatedApiResponse } from "@/lib/types";
 import { UserRole } from "@/lib/types";
+import type { VacationStatus } from "@/features/auth/lib/types";
 
 // SubRegion and Region types
 export type SubRegion = {
@@ -161,6 +162,8 @@ export type HRMember = {
   leaveStartDate: string | null;
   leaveEndDate: string | null;
   leaveDaysCountTotal: number;
+  /** Computed by the backend; absent on older responses (treated as ACTIVE). */
+  vacation?: VacationStatus;
   regions: { id: string; name: string }[];
   subRegion: SubRegion | null;
   supervisor: UserReference | null;

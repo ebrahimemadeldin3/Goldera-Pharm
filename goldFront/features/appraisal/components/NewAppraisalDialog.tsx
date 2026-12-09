@@ -900,6 +900,11 @@ export function NewAppraisalDialog() {
                                 className={selectItemClass}
                               >
                                 {r.name}
+                                {r.vacation?.onVacation ? (
+                                  <span className="ml-2 rounded-full border border-amber-300 bg-amber-50 px-2 py-0.5 text-[10px] font-semibold text-amber-700">
+                                    On vacation
+                                  </span>
+                                ) : null}
                               </SelectItem>
                             ))}
                           </SelectContent>

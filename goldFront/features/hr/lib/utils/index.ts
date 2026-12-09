@@ -89,6 +89,10 @@ export function getApprovedLeaveDays(value: number | null | undefined) {
     : 0;
 }
 
+export function isOnVacation(member: HRMember) {
+  return member.role === "MEDICAL_REP" && member.vacation?.onVacation === true;
+}
+
 export function getReportsTo(member: HRMember) {
   if (member.role === "MEDICAL_REP") {
     return (

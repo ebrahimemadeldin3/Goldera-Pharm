@@ -190,6 +190,7 @@ export function transformUserApiResponse(member: UserApiResponse): User {
     role: member.role,
     isActive: member.isActive,
     inHR: member.inHR,
+    vacation: member.vacation,
 
     // Location & Organization
     region,

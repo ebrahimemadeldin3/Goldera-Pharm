@@ -39,6 +39,11 @@ const requestTypeMeta: Record<
   },
   SAMPLE: { label: "Sample", description: "Sample Request", icon: PackageSearch },
   LEAVE: { label: "Leave", description: "Leave Request", icon: CalendarDays },
+  RETURN_FROM_VACATION: {
+    label: "Return from Vacation",
+    description: "Return from Vacation Request",
+    icon: CalendarDays,
+  },
   PERSONAL_EXPENSE: {
     label: "Personal Expense",
     description: "Personal Expense Request",

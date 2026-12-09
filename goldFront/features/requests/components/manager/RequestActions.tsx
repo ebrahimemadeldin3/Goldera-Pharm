@@ -16,6 +16,7 @@ import { Button } from "@/components/ui/button";
 import type { TRequest } from "@/features/requests/lib/types";
 import { approveRequestAction, rejectRequestAction } from "../../api";
 import { toast } from "@/lib/utils/toast";
+import { leaveLocksImmediately } from "@/features/vacation/lib/dates";
 
 type RequestActionsProps = {
   request: TRequest;
@@ -29,6 +30,12 @@ export function RequestActions({ request }: RequestActionsProps) {
   const [dialogOpen, setDialogOpen] = useState(false);
   const [actionType, setActionType] = useState<ActionType>(null);
   const [notes, setNotes] = useState("");
+
+  // Approving a leave that has already started locks the rep right away.
+  const locksNow =
+    request.type === "LEAVE" &&
+    actionType === "approve" &&
+    leaveLocksImmediately(request.leaveStartDate);
 
   function openDialog(type: Exclude<ActionType, null>) {
     setActionType(type);
@@ -122,6 +129,15 @@ export function RequestActions({ request }: RequestActionsProps) {
             </DialogDescription>
           </DialogHeader>
 
+          {locksNow ? (
+            <div
+              role="alert"
+              className="border-gp-warning-border bg-gp-warning-soft text-gp-warning rounded-[10px] border px-3 py-2.5 text-sm font-semibold"
+            >
+              Approving will lock this rep&apos;s account immediately.
+            </div>
+          ) : null}
+
           <div className="space-y-2">
             <label htmlFor="request-notes" className="text-sm font-medium">
               Notes (Optional)
@@ -156,7 +172,9 @@ export function RequestActions({ request }: RequestActionsProps) {
               {isPending
                 ? "Processing..."
                 : actionType === "approve"
-                  ? "Approve"
+                  ? locksNow
+                    ? "Approve & lock account"
+                    : "Approve"
                   : "Reject"}
             </Button>
           </DialogFooter>

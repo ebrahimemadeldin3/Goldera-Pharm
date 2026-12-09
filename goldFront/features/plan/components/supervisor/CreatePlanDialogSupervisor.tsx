@@ -394,8 +394,13 @@ export default function CreatePlanDialogSupervisor({
                     </FormControl>
                     <SelectContent>
                       {reps.map((rep) => (
-                        <SelectItem key={rep.id} value={rep.id}>
+                        <SelectItem
+                          key={rep.id}
+                          value={rep.id}
+                          disabled={rep.vacation?.onVacation === true}
+                        >
                           {rep.name}
+                          {rep.vacation?.onVacation ? " · On vacation" : ""}
                         </SelectItem>
                       ))}
                     </SelectContent>

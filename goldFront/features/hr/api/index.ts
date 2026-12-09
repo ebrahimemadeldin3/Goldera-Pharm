@@ -101,3 +101,26 @@ export async function getHRMembersAction(
     };
   }
 }
+
+/**
+ * Manager-only: end a rep's vacation early. The rep must be on vacation and
+ * under this manager; the backend enforces both.
+ */
+export async function reactivateRepAction(userId: string) {
+  try {
+    await apiFetch<unknown>(`/api/managers/users/${userId}/reactivate`, {
+      method: "PATCH",
+    });
+    return { success: true as const };
+  } catch (error) {
+    const err = error as ApiError;
+    return {
+      success: false as const,
+      error: {
+        code: err.code || "REACTIVATE_ERROR",
+        message: err.message || "Failed to reactivate the rep",
+        statusCode: err.statusCode || 500,
+      },
+    };
+  }
+}

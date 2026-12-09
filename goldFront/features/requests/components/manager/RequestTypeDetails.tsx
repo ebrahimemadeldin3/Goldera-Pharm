@@ -74,6 +74,40 @@ function NeutralEmpty({ text }: { text: string }) {
 }
 
 export function RequestTypeDetails({ request }: RequestTypeDetailsProps) {
+  if (request.type === "RETURN_FROM_VACATION") {
+    const leave = request.leaveRequest;
+    const days =
+      leave?.leaveDaysCount !== null && leave?.leaveDaysCount !== undefined
+        ? `${leave.leaveDaysCount} ${leave.leaveDaysCount === 1 ? "day" : "days"}`
+        : null;
+    return (
+      <section>
+        <PanelHead icon={CalendarDays} title="Linked Leave" />
+        <PanelShell>
+          {leave ? (
+            <dl className="grid grid-cols-1 gap-2 sm:grid-cols-4">
+              <DetailField label="Type">{renderValue(leave.leaveType)}</DetailField>
+              <DetailField label="Start Date">
+                {formatDate(leave.leaveStartDate)}
+              </DetailField>
+              <DetailField label="End Date">
+                {formatDate(leave.leaveEndDate)}
+              </DetailField>
+              <DetailField label="Duration">{days ?? "Not provided"}</DetailField>
+            </dl>
+          ) : (
+            <NeutralEmpty text="The linked leave is not available." />
+          )}
+          {leave?.returnedAt ? (
+            <p className="text-gp-text-muted mt-3 text-xs font-medium">
+              Leave closed on {formatDate(leave.returnedAt)}.
+            </p>
+          ) : null}
+        </PanelShell>
+      </section>
+    );
+  }
+
   if (request.type === "LEAVE") {
     const days =
       request.leaveDaysCount !== null && request.leaveDaysCount !== undefined

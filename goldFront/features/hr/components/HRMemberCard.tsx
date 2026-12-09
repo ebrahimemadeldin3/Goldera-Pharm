@@ -16,6 +16,9 @@ import {
   MapPinned,
   MoreHorizontal,
   Network,
+  Plane,
+  TriangleAlert,
+  UserCheck,
   UserRound,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -34,6 +37,8 @@ import {
 } from "@/components/ui/tooltip";
 import { cn, getInitials } from "@/lib/utils";
 import type { HRMember } from "../lib/types";
+import { formatDateKey } from "@/features/vacation/lib/dates";
+import { ReactivateRepDialog } from "./dialogs/ReactivateRepDialog";
 import {
   formatHRDate,
   formatServiceDuration,
@@ -42,6 +47,7 @@ import {
   getHRMemberCoverage,
   getReportsTo,
   getTerritory,
+  isOnVacation,
 } from "../lib/utils";
 
 type HRMemberCardProps = {
@@ -128,6 +134,9 @@ export function HRMemberCard({
   animationIndex = 0,
 }: HRMemberCardProps) {
   const [showMoreInfo, setShowMoreInfo] = useState(false);
+  const [reactivateOpen, setReactivateOpen] = useState(false);
+  const onVacation = isOnVacation(member);
+  const returnOverdue = onVacation && member.vacation?.returnOverdue === true;
   const isSupervisor = member.role === "SUPERVISOR";
   const roleLabel = isSupervisor ? "Supervisor" : "Medical Representative";
   const profileImageUrl = getDocumentUrl(member.profileImage);
@@ -150,7 +159,8 @@ export function HRMemberCard({
     member.bio ||
     member.certificates?.length,
   );
-  const hasSecondaryActions = hasAdditionalInformation || Boolean(resumeUrl);
+  const hasSecondaryActions =
+    hasAdditionalInformation || Boolean(resumeUrl) || onVacation;
   const status =
     member.isActive === true
       ? {
@@ -226,6 +236,21 @@ export function HRMemberCard({
                   />
                   {status.label}
                 </span>
+                {onVacation && (
+                  <span
+                    className="border-gp-warning-border bg-gp-warning-soft text-gp-warning inline-flex min-h-6 items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-semibold"
+                    aria-label={`On vacation until ${formatDateKey(member.vacation?.endDate)}`}
+                  >
+                    <Plane className="size-3.5" aria-hidden="true" />
+                    On vacation · back {formatDateKey(member.vacation?.endDate)}
+                  </span>
+                )}
+                {returnOverdue && (
+                  <span className="border-gp-danger-border bg-gp-danger-soft text-gp-danger inline-flex min-h-6 items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-semibold">
+                    <TriangleAlert className="size-3.5" aria-hidden="true" />
+                    Return overdue
+                  </span>
+                )}
               </div>
 
               <p
@@ -361,6 +386,15 @@ export function HRMemberCard({
                   sideOffset={8}
                   className="border-gp-border-default shadow-gp-popover min-w-52 rounded-[10px] bg-white p-1.5"
                 >
+                  {onVacation && (
+                    <DropdownMenuItem
+                      onSelect={() => setReactivateOpen(true)}
+                      className="text-gp-navy-900 focus:bg-gp-gold-50 focus:text-gp-gold-700 h-9 cursor-pointer rounded-[8px] px-2.5 font-medium"
+                    >
+                      <UserCheck className="size-4" aria-hidden="true" />
+                      Reactivate
+                    </DropdownMenuItem>
+                  )}
                   {hasAdditionalInformation && (
                     <DropdownMenuItem
                       onSelect={() => setShowMoreInfo((current) => !current)}
@@ -391,6 +425,14 @@ export function HRMemberCard({
             )}
           </div>
         </footer>
+
+        {onVacation && (
+          <ReactivateRepDialog
+            member={member}
+            open={reactivateOpen}
+            onOpenChange={setReactivateOpen}
+          />
+        )}
 
         {showMoreInfo && hasAdditionalInformation && (
           <section

@@ -280,6 +280,9 @@ export default function HistoricalVisitDialog({
                   {medicalReps.map((rep) => (
                     <SelectItem key={rep.id} value={rep.id}>
                       {rep.name}
+                      {rep.vacation?.onVacation
+                        ? " · On vacation (only visits before the leave)"
+                        : ""}
                     </SelectItem>
                   ))}
                 </SelectContent>

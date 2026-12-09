@@ -1161,9 +1161,13 @@ export default function AddVisitForm(props: RoleBasedAddVisitFormProps) {
                                 <SelectItem
                                   key={r.id}
                                   value={r.id}
+                                  disabled={r.vacation?.onVacation === true}
                                   className={selectItemClassName}
                                 >
                                   {r.name}
+                                  {r.vacation?.onVacation
+                                    ? " · On vacation"
+                                    : ""}
                                 </SelectItem>
                               ))}
                             </SelectContent>

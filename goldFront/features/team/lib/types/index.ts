@@ -1,5 +1,6 @@
 import type { PaginatedApiResponse } from "@/lib/types";
 import { UserRole } from "@/lib/types";
+import type { VacationStatus } from "@/features/auth/lib/types";
 
 // Region data structure
 export type RegionData = {
@@ -22,6 +23,8 @@ export type User = {
   isActive: boolean;
   password?: string;
   inHR?: boolean;
+  /** Vacation state from the backend (reps). Pickers disable reps on vacation. */
+  vacation?: VacationStatus;
 
   // Location & Organization
   region: RegionData;
@@ -149,6 +152,7 @@ export type UserApiDocument =
   | null;
 
 export type UserApiResponse = {
+  vacation?: VacationStatus;
   id: string;
   name: string;
   email: string;

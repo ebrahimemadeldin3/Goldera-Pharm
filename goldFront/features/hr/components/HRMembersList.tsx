@@ -8,6 +8,7 @@ import {
   SlidersHorizontal,
   ShieldCheck,
   UserRoundCheck,
+  Plane,
   UserSearch,
   UsersRound,
   X,
@@ -18,7 +19,11 @@ import { TablePaginationFooter } from "@/components/ui/table-pagination-footer";
 import { cn } from "@/lib/utils";
 import type { HRMember } from "../lib/types";
 import { HRMemberCard } from "./HRMemberCard";
-import { getHRMemberCoverage, getTerritory } from "../lib/utils";
+import {
+  getHRMemberCoverage,
+  getTerritory,
+  isOnVacation,
+} from "../lib/utils";
 import {
   ALL_TERRITORY_FILTERS,
   TerritoryCoverageFilter,
@@ -34,6 +39,7 @@ type HRMembersListProps = {
 };
 
 type HRRoleTab = "all" | "supervisors" | "reps";
+type HRStatusFilter = "all" | "active" | "on_vacation";
 type HRMemberCoverage = ReturnType<typeof getHRMemberCoverage>;
 
 type RoleTabOption = {
@@ -53,6 +59,10 @@ type EnrichedHRMember = {
 
 function isRoleTab(value: string | null): value is HRRoleTab {
   return value === "all" || value === "supervisors" || value === "reps";
+}
+
+function isStatusFilter(value: string | null): value is HRStatusFilter {
+  return value === "all" || value === "active" || value === "on_vacation";
 }
 
 function uniqueValues(values: string[]) {
@@ -89,6 +99,10 @@ export function HRMembersList({
   const initialRole = searchParams.get("hrRole");
   const [tab, setTab] = useState<HRRoleTab>(
     isRoleTab(initialRole) ? initialRole : "all",
+  );
+  const initialStatus = searchParams.get("hrStatus");
+  const [statusFilter, setStatusFilter] = useState<HRStatusFilter>(
+    isStatusFilter(initialStatus) ? initialStatus : "all",
   );
   const [query, setQuery] = useState(searchParams.get("hrQuery") || "");
   const [districtFilter, setDistrictFilter] = useState(ALL_TERRITORY_FILTERS);
@@ -135,7 +149,8 @@ export function HRMembersList({
     },
   ];
 
-  const filtered = useMemo(() => {
+  // Every filter except the vacation status; the status chips count over this set.
+  const baseFiltered = useMemo(() => {
     const term = query.trim().toLocaleLowerCase();
 
     return enrichedMembers
@@ -188,11 +203,36 @@ export function HRMembersList({
     territoryFilter,
   ]);
 
-  function syncDirectoryUrl(nextTab: HRRoleTab, nextQuery: string) {
+  const statusCounts = useMemo(() => {
+    const onVacation = baseFiltered.filter(isOnVacation).length;
+    return {
+      all: baseFiltered.length,
+      active: baseFiltered.length - onVacation,
+      on_vacation: onVacation,
+    } satisfies Record<HRStatusFilter, number>;
+  }, [baseFiltered]);
+
+  const filtered = useMemo(() => {
+    if (statusFilter === "all") return baseFiltered;
+    return baseFiltered.filter((member) =>
+      statusFilter === "on_vacation"
+        ? isOnVacation(member)
+        : !isOnVacation(member),
+    );
+  }, [baseFiltered, statusFilter]);
+
+  function syncDirectoryUrl(
+    nextTab: HRRoleTab,
+    nextQuery: string,
+    nextStatus: HRStatusFilter = statusFilter,
+  ) {
     const params = new URLSearchParams(Array.from(searchParams.entries()));
 
     if (nextTab === "all") params.delete("hrRole");
     else params.set("hrRole", nextTab);
+
+    if (nextStatus === "all") params.delete("hrStatus");
+    else params.set("hrStatus", nextStatus);
 
     if (nextQuery.trim()) params.set("hrQuery", nextQuery);
     else params.delete("hrQuery");
@@ -208,6 +248,11 @@ export function HRMembersList({
     if (shouldFocus) {
       window.requestAnimationFrame(() => tabRefs.current[nextTab]?.focus());
     }
+  }
+
+  function selectStatus(next: HRStatusFilter) {
+    setStatusFilter(next);
+    syncDirectoryUrl(tab, query, next);
   }
 
   function updateDistrict(value: string) {
@@ -274,6 +319,18 @@ export function HRMembersList({
           description:
             "Try another name, email, Iqama number, department, or territory.",
         }
+      : statusFilter === "on_vacation"
+        ? {
+            icon: Plane,
+            title: "Nobody is on vacation",
+            description: "No employees are currently on vacation in this view.",
+          }
+        : statusFilter === "active"
+          ? {
+              icon: UserRoundCheck,
+              title: "No active employees",
+              description: "Every employee in this view is currently on vacation.",
+            }
       : tab === "supervisors"
         ? {
             icon: ShieldCheck,
@@ -416,6 +473,47 @@ export function HRMembersList({
                 {activeGeographicFilterCount}
               </span>
             )}
+          </div>
+          <div
+            role="group"
+            aria-label="Filter employees by vacation status"
+            className="mb-3 flex flex-wrap items-center gap-2"
+          >
+            {(
+              [
+                { id: "all", label: "All" },
+                { id: "active", label: "Active" },
+                { id: "on_vacation", label: "On vacation" },
+              ] as const
+            ).map((option) => {
+              const selected = statusFilter === option.id;
+              return (
+                <button
+                  key={option.id}
+                  type="button"
+                  aria-pressed={selected}
+                  onClick={() => selectStatus(option.id)}
+                  className={cn(
+                    "focus-visible:ring-gp-gold-500/25 inline-flex h-9 cursor-pointer items-center gap-2 rounded-full border px-3.5 text-xs font-semibold transition-colors focus-visible:ring-3 focus-visible:outline-none",
+                    selected
+                      ? "border-gp-navy-900 bg-gp-navy-900 text-white"
+                      : "border-gp-border-control text-gp-text-muted hover:border-gp-gold-300 bg-white",
+                  )}
+                >
+                  {option.label}
+                  <span
+                    className={cn(
+                      "inline-flex min-w-5 items-center justify-center rounded-full px-1.5 text-[11px] leading-5",
+                      selected
+                        ? "text-gp-gold-500 bg-white/10"
+                        : "bg-gp-border-subtle",
+                    )}
+                  >
+                    {statusCounts[option.id]}
+                  </span>
+                </button>
+              );
+            })}
           </div>
           <TerritoryCoverageFilter
             district={districtFilter}

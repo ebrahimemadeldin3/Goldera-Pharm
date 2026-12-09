@@ -40,6 +40,7 @@ const typeOptions = [
   { value: "MONTHLY_MARKETING", label: "Monthly Marketing" },
   { value: "SAMPLE", label: "Sample" },
   { value: "LEAVE", label: "Leave" },
+  { value: "RETURN_FROM_VACATION", label: "Return from Vacation" },
   { value: "PERSONAL_EXPENSE", label: "Personal Expense" },
 ];
 
