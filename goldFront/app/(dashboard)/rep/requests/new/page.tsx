@@ -5,7 +5,6 @@ import { getProductsAction } from "@/features/products/api";
 import { getMonthlyMarketingDoctorsAction } from "@/features/requests/api";
 import { PageContainer } from "@/components/layout/page-container";
 import { getCurrentUser } from "@/features/auth/api";
-import { getMyRequestsAction } from "@/features/requests/api";
 import { ReturnFromVacationPanel } from "@/features/vacation/components/ReturnFromVacationPanel";
 import CreateRequestWizard from "@/features/requests/components/CreateRequestWizard";
 
@@ -16,14 +15,6 @@ export default async function Page() {
   const me = await getCurrentUser();
   const vacation = me?.data.vacation;
   if (vacation?.onVacation) {
-    const mine = await getMyRequestsAction(1, 1000);
-    const returnRequests = (mine.success ? (mine.data ?? []) : [])
-      .filter(
-        (r) =>
-          r.type === "RETURN_FROM_VACATION" &&
-          r.leaveRequestId === vacation.leaveRequestId,
-      )
-      .sort((a, b) => b.submittedDate.localeCompare(a.submittedDate));
     return (
       <PageContainer className="flex flex-col gap-6">
         <div className="flex items-center gap-2">
@@ -35,10 +26,7 @@ export default async function Page() {
             <span>Back to Requests</span>
           </Link>
         </div>
-        <ReturnFromVacationPanel
-          vacation={vacation}
-          returnRequests={returnRequests}
-        />
+        <ReturnFromVacationPanel vacation={vacation} />
       </PageContainer>
     );
   }

@@ -8,25 +8,28 @@ import { Textarea } from "@/components/ui/textarea";
 import { toast } from "@/lib/utils/toast";
 import { sendReturnRequestAction } from "@/features/requests/api";
 import type { VacationStatus } from "@/features/auth/lib/types";
-import type { TRequest } from "@/features/requests/lib/types";
-import { formatDateKey } from "../lib/dates";
+import { formatDateKey, todayRiyadhKey } from "../lib/dates";
 
 type Props = {
   vacation: VacationStatus;
-  /** Return requests linked to the current leave, newest first. */
-  returnRequests: TRequest[];
 };
 
-export function ReturnFromVacationPanel({ vacation, returnRequests }: Props) {
+/**
+ * The return-request card. Enabled whenever the rep is on vacation and has no
+ * pending return request (also before the planned end date). State comes from
+ * `vacation.returnRequest`, the same source the banner uses.
+ */
+export function ReturnFromVacationPanel({ vacation }: Props) {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
   const [note, setNote] = useState("");
 
-  const latest = returnRequests[0] ?? null;
+  const latest = vacation.returnRequest;
   const hasPending = latest?.status === "PENDING";
   const wasRejected = latest?.status === "REJECTED";
-  const tooEarly = !vacation.canRequestReturn;
-  const disabled = isPending || hasPending || tooEarly;
+  const early =
+    vacation.endDate !== null && todayRiyadhKey() < vacation.endDate;
+  const disabled = isPending || hasPending;
 
   function send() {
     startTransition(async () => {
@@ -49,8 +52,9 @@ export function ReturnFromVacationPanel({ vacation, returnRequests }: Props) {
 
   return (
     <section
+      id="return-card"
       aria-labelledby="return-vacation-title"
-      className="border-gp-border-subtle space-y-4 rounded-[14px] border bg-white p-5 shadow-sm"
+      className="border-gp-border-subtle scroll-mt-24 space-y-4 rounded-[14px] border bg-white p-5 shadow-sm"
     >
       <div className="flex items-start gap-3">
         <span className="bg-gp-rep-primary/10 text-gp-rep-primary flex size-10 shrink-0 items-center justify-center rounded-full">
@@ -92,12 +96,11 @@ export function ReturnFromVacationPanel({ vacation, returnRequests }: Props) {
         </p>
       ) : null}
 
-      {tooEarly ? (
+      {early && !hasPending ? (
         <p className="text-gp-text-muted flex items-start gap-2 text-sm font-medium">
           <Info className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-          You can send a return request on or after{" "}
-          {formatDateKey(vacation.endDate)}. If you are back earlier, ask your
-          manager to reactivate your account.
+          Your planned return date is {formatDateKey(vacation.endDate)}. Your
+          manager will review your early return.
         </p>
       ) : null}
 

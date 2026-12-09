@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import Link from "next/link";
+import { isEarlyReturnRequest } from "@/features/vacation/lib/dates";
 import type { TRequest } from "@/features/requests/lib/types";
 import {
   formatDate,
@@ -98,6 +99,12 @@ export function RequestTypeDetails({ request }: RequestTypeDetailsProps) {
           ) : (
             <NeutralEmpty text="The linked leave is not available." />
           )}
+          {isEarlyReturnRequest(request.submittedDate, leave?.leaveEndDate) ? (
+            <p className="text-gp-gold-700 mt-3 text-xs font-semibold">
+              Early return: the rep asked to return before the planned end date
+              ({formatDate(leave?.leaveEndDate)}).
+            </p>
+          ) : null}
           {leave?.returnedAt ? (
             <p className="text-gp-text-muted mt-3 text-xs font-medium">
               Leave closed on {formatDate(leave.returnedAt)}.

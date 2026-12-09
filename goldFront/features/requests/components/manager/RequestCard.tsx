@@ -6,6 +6,7 @@ import { CalendarDays, ChevronDown, User2 } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
 import type { TRequest } from "@/features/requests/lib/types";
+import { isEarlyReturnRequest } from "@/features/vacation/lib/dates";
 import {
   formatDate,
   isBlank,
@@ -77,6 +78,15 @@ export default function RequestCard({
             </div>
 
             <span className="flex shrink-0 items-center gap-2 max-sm:flex-col max-sm:items-end">
+              {request.type === "RETURN_FROM_VACATION" &&
+                isEarlyReturnRequest(
+                  request.submittedDate,
+                  request.leaveRequest?.leaveEndDate,
+                ) && (
+                  <span className="requests-badge border-gp-gold-300 bg-gp-gold-50 text-gp-gold-700 inline-flex items-center rounded-full border px-2.5 py-0.5 text-[11px] leading-4 font-semibold tracking-[0.02em] uppercase">
+                    Early return
+                  </span>
+                )}
               <span
                 className={cn(
                   "requests-badge requests-status-badge inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] leading-4 font-semibold tracking-[0.02em] uppercase",

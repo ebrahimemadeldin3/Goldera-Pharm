@@ -35,18 +35,33 @@ export function VacationLock() {
       <p className="text-gp-navy-900 min-w-0 flex-1 text-sm font-semibold">
         You are on vacation until {formatDateKey(vacation.endDate)}. Send a
         return request when you are back.
+        {vacation.returnRequest?.status === "REJECTED" ? (
+          <span className="text-gp-danger ml-1 font-bold">
+            Your last return request was rejected.
+          </span>
+        ) : null}
         {vacation.returnOverdue ? (
           <span className="text-gp-danger ml-1 font-bold">
             Your return is overdue.
           </span>
         ) : null}
       </p>
-      <Link
-        href="/rep/requests/new"
-        className="bg-gp-rep-primary hover:bg-gp-rep-primary-hover inline-flex h-9 items-center rounded-[10px] px-3.5 text-xs font-semibold text-white"
-      >
-        Return from vacation
-      </Link>
+      {vacation.returnRequest?.status === "PENDING" ? (
+        <span
+          aria-disabled="true"
+          className="bg-gp-border-subtle text-gp-text-muted inline-flex h-9 cursor-not-allowed items-center rounded-[10px] px-3.5 text-xs font-semibold"
+        >
+          Return request pending
+        </span>
+      ) : (
+        // Same enabled state as the card button: it only goes to the card.
+        <Link
+          href="/rep/requests/new#return-card"
+          className="bg-gp-rep-primary hover:bg-gp-rep-primary-hover inline-flex h-9 items-center rounded-[10px] px-3.5 text-xs font-semibold text-white"
+        >
+          Return from vacation
+        </Link>
+      )}
     </div>
   );
 }

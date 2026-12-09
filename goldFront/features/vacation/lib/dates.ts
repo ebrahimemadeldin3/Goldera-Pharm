@@ -29,6 +29,21 @@ export function formatDateKey(value: string | null | undefined): string {
   });
 }
 
+/**
+ * A return request sent before the leave end date (compared in Asia/Riyadh).
+ * `submittedAt` is the request's creation timestamp.
+ */
+export function isEarlyReturnRequest(
+  submittedAt: string | null | undefined,
+  leaveEnd: string | null | undefined,
+): boolean {
+  const end = toDateKey(leaveEnd);
+  if (!submittedAt || !end) return false;
+  const sent = new Date(submittedAt);
+  if (Number.isNaN(sent.getTime())) return false;
+  return todayRiyadhKey(sent) < end;
+}
+
 /** True when a leave starting on `startValue` would lock the rep right now. */
 export function leaveLocksImmediately(
   startValue: string | null | undefined,

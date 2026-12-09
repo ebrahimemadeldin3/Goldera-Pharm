@@ -19,7 +19,12 @@ export interface VacationStatus {
   startDate: string | null;
   endDate: string | null;
   returnOverdue: boolean;
-  canRequestReturn: boolean;
+  /** Latest return request for the current leave (any status), or null. */
+  returnRequest: {
+    id: string;
+    status: "PENDING" | "APPROVED" | "REJECTED";
+    response: string | null;
+  } | null;
 }
 
 export interface AuthUser {
