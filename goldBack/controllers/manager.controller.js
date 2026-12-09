@@ -8,6 +8,29 @@ import {
 } from "../utils/cloudinary.js";
 import { ApiFeatures, paginationResults } from "../utils/apiFeatures.js";
 import { date, text, canManageUser, userScope } from "../utils/validation.js";
+import {
+  ACTIVE_STATUS,
+  RETURN_REQUEST_TYPE,
+  activeLeaveWhere,
+  getVacationStatus,
+  getVacationStatusMap,
+} from "../utils/vacation.js";
+
+// Attach `vacation` to each user (reps only; everyone else is always ACTIVE).
+const withVacation = async (users) => {
+  const repIds = users.filter((u) => u.role === "MEDICAL_REP").map((u) => u.id);
+  const map = await getVacationStatusMap(repIds);
+  return users.map((u) => ({
+    ...u,
+    vacation: map.get(u.id) ?? { ...ACTIVE_STATUS },
+  }));
+};
+
+const VACATION_FILTERS = new Set(["all", "active", "on_vacation"]);
+const onVacationCondition = () => ({
+  role: "MEDICAL_REP",
+  requests: { some: activeLeaveWhere() },
+});
 
 // Create user
 const createUser = async (req, res, next) => {
@@ -244,15 +267,37 @@ const getAllUsers = async (req, res, next) => {
       return res.status(200).json({
         status: "success",
         message: "User fetched successfully",
-        data: [user],
+        data: await withVacation([user]),
       });
     }
 
-    const apiFeatures = new ApiFeatures(req.query, "User");
-    const { queryObj, pagination } = apiFeatures.applyFeatures(req.query);
-    const whereClause = { ...queryObj.where, AND: userScope(req.user) };
+    // `status` (all | active | on_vacation) is a vacation filter, not a User field.
+    const { status: vacationFilter = "all", ...listQuery } = req.query;
+    if (!VACATION_FILTERS.has(vacationFilter))
+      return next(new ApiError("Invalid status filter", 400));
+    const apiFeatures = new ApiFeatures(listQuery, "User");
+    const { queryObj, pagination } = apiFeatures.applyFeatures(listQuery);
+    const scopeWhere = { ...queryObj.where, AND: [userScope(req.user)] };
+    const whereClause = {
+      ...scopeWhere,
+      AND: [
+        ...scopeWhere.AND,
+        ...(vacationFilter === "on_vacation"
+          ? [onVacationCondition()]
+          : vacationFilter === "active"
+            ? [{ NOT: onVacationCondition() }]
+            : []),
+      ],
+    };
 
     const totalDocuments = await prisma.user.count({ where: whereClause });
+    // Counts ignore the status filter so the filter chips always show real totals.
+    const [onVacationCount, scopeCount] = await Promise.all([
+      prisma.user.count({
+        where: { ...scopeWhere, AND: [...scopeWhere.AND, onVacationCondition()] },
+      }),
+      prisma.user.count({ where: scopeWhere }),
+    ]);
 
     const users = await prisma.user.findMany({
       where: whereClause,
@@ -307,7 +352,12 @@ const getAllUsers = async (req, res, next) => {
       message: "Users fetched successfully",
       results: totalDocuments,
       pagination: paginationData,
-      data: users,
+      vacationCounts: {
+        all: scopeCount,
+        active: scopeCount - onVacationCount,
+        onVacation: onVacationCount,
+      },
+      data: await withVacation(users),
     });
   } catch (error) {
     console.error(error);
@@ -573,7 +623,7 @@ const getManagerTeam = async (req, res, next) => {
       pagination: paginationData,
       supervisorsCount,
       repsCount,
-      data: team,
+      data: await withVacation(team),
     });
   } catch (err) {
     console.error(err);
@@ -625,6 +675,16 @@ const getTeamRequests = async (req, res, next) => {
       include: {
         user: { select: { id: true, name: true } },
         doctors: true,
+        leaveRequest: {
+          select: {
+            id: true,
+            leaveStartDate: true,
+            leaveEndDate: true,
+            leaveType: true,
+            leaveDaysCount: true,
+            returnedAt: true,
+          },
+        },
       },
       orderBy: queryObj?.orderBy || { createdAt: "desc" },
       take: queryObj?.take,
@@ -646,7 +706,66 @@ const getTeamRequests = async (req, res, next) => {
   }
 };
 
+// Manager-only: end a rep's vacation early (rep must currently be on vacation).
+const reactivateRep = async (req, res, next) => {
+  try {
+    const rep = await prisma.user.findUnique({
+      where: { id: req.params.id },
+      select: { id: true, name: true, role: true, managerId: true },
+    });
+    if (!rep) return next(new ApiError("User not found", 404));
+    if (rep.role !== "MEDICAL_REP" || rep.managerId !== req.user.id)
+      return next(
+        new ApiError("You can only reactivate reps under your management", 403),
+      );
+
+    const now = new Date();
+    const result = await prisma.$transaction(async (tx) => {
+      const closed = await tx.request.updateMany({
+        where: { ...activeLeaveWhere(now), userId: rep.id },
+        data: {
+          returnedAt: now,
+          returnedById: req.user.id,
+          returnSource: "MANAGER_REACTIVATE",
+        },
+      });
+      if (closed.count === 0)
+        throw new ApiError("This rep is not on vacation", 400, {
+          code: "NOT_ON_VACATION",
+        });
+      // A pending return request is now moot: close it so it is not left dangling.
+      await tx.request.updateMany({
+        where: {
+          userId: rep.id,
+          type: RETURN_REQUEST_TYPE,
+          status: "PENDING",
+        },
+        data: {
+          status: "APPROVED",
+          response: "Closed: reactivated by manager",
+          responseDate: now,
+          handledAt: now,
+        },
+      });
+      return closed.count;
+    });
+
+    res.status(200).json({
+      status: "success",
+      message: `${rep.name} is active again`,
+      data: {
+        id: rep.id,
+        closedLeaves: result,
+        vacation: await getVacationStatus(rep.id),
+      },
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
 export {
+  reactivateRep,
   createUser,
   getAllUsers,
   getUserDetails,

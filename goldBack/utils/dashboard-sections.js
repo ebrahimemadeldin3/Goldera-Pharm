@@ -308,6 +308,8 @@ export async function dashboardTeam(_db, scope) {
     name: member.name,
     role: member.role,
     active: member.isActive,
+    onVacation: Boolean(member.onVacation),
+    vacationUntil: member.vacationUntil ?? null,
     supervisor:
       scope.allMembers.find(
         (supervisor) => supervisor.id === member.supervisorId,
@@ -331,7 +333,10 @@ export async function dashboardTeam(_db, scope) {
     members,
     performanceMembers,
     total: members.length,
-    active: members.filter((member) => member.active).length,
+    // Active headcount excludes reps currently on vacation.
+    active: members.filter((member) => member.active && !member.onVacation)
+      .length,
+    onVacation: reps.filter((member) => member.onVacation).length,
     reps: reps.length,
     supervisors: members.filter((member) => member.role === "SUPERVISOR")
       .length,

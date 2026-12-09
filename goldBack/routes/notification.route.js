@@ -14,12 +14,16 @@ router.get("/", async (req, res, next) => {
         : req.user.role === "SUPERVISOR"
           ? "/supervisor"
           : "/rep";
-    const [requests, plans, forecasts, appraisals, coachings] =
+    const [requests, plans, forecasts, appraisals, coachings, reactivations] =
       await Promise.all([
         prisma.request.findMany({
           where: reviewing
             ? {
                 status: "PENDING",
+                // Leave / return requests are decided by the rep's manager only.
+                ...(req.user.role === "SUPERVISOR"
+                  ? { type: { notIn: ["LEAVE", "RETURN_FROM_VACATION"] } }
+                  : {}),
                 user: {
                   AND: [userScope(req.user), { id: { not: req.user.id } }],
                 },
@@ -77,6 +81,19 @@ router.get("/", async (req, res, next) => {
               where: { repId: req.user.id },
               orderBy: { updatedAt: "desc" },
               take: 10,
+            }),
+        // Rep: a manager ended their vacation early (last 7 days only).
+        reviewing
+          ? []
+          : prisma.request.findMany({
+              where: {
+                userId: req.user.id,
+                type: "LEAVE",
+                returnSource: "MANAGER_REACTIVATE",
+                returnedAt: { gte: new Date(Date.now() - 7 * 86400000) },
+              },
+              orderBy: { returnedAt: "desc" },
+              take: 5,
             }),
       ]);
     // `stamp` pins id/time to the event (e.g. the submit time) so later edits
@@ -169,6 +186,17 @@ router.get("/", async (req, res, next) => {
               "file",
               a.appraiserSignedAt ?? a.updatedAt,
             ),
+      ),
+      ...reactivations.map((r) =>
+        item(
+          "reactivated",
+          r,
+          "Vacation ended",
+          "Your manager reactivated your account. You are active again.",
+          `${prefix}/requests`,
+          "success",
+          r.returnedAt,
+        ),
       ),
       ...coachings.map((c) =>
         item(

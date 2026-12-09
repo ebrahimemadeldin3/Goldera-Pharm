@@ -5,9 +5,78 @@ import {
   removeDocumentFromCloudinary,
 } from "../utils/cloudinary.js";
 import { ApiFeatures, paginationResults } from "../utils/apiFeatures.js";
-import { text, number, date } from "../utils/validation.js";
+import { text, number } from "../utils/validation.js";
 import { validateAndDetectFiles } from "../utils/fileValidator.js";
 import { matchesMonthlyMarketingTerritory } from "../utils/monthly-marketing-doctors.js";
+import {
+  RETURN_REQUEST_TYPE,
+  assertCanRequestReturn,
+  assertNoLeaveOverlap,
+  assertVacationRequestType,
+  getVacationStatus,
+  validateLeaveDates,
+} from "../utils/vacation.js";
+
+const LEAVE_LINK_SELECT = {
+  id: true,
+  leaveStartDate: true,
+  leaveEndDate: true,
+  leaveType: true,
+  leaveDaysCount: true,
+  status: true,
+  returnedAt: true,
+};
+
+// Only the rep's own manager decides leave / return requests (never a supervisor).
+const MANAGER_ONLY_TYPES = new Set(["LEAVE", RETURN_REQUEST_TYPE]);
+
+// Create the pending return request for the rep's current leave.
+const createReturnRequest = async (req, res, description) => {
+  if (req.user.role !== "MEDICAL_REP")
+    throw new ApiError("Only medical reps can send a return request", 403);
+  const status = req.vacation ?? (await getVacationStatus(req.user.id));
+  const pending = status.leaveRequestId
+    ? await prisma.request.findFirst({
+        where: {
+          leaveRequestId: status.leaveRequestId,
+          type: RETURN_REQUEST_TYPE,
+          status: "PENDING",
+        },
+        select: { id: true },
+      })
+    : null;
+  assertCanRequestReturn(status, pending);
+  const note = typeof description === "string" ? description.trim() : "";
+  if (note.length > 1000)
+    throw new ApiError("Description must not exceed 1000 characters", 400);
+  let data;
+  try {
+    data = await prisma.request.create({
+      data: {
+        title: "Return from Vacation",
+        subject: "Return from Vacation",
+        description: note || "I am back from vacation and ready to resume work.",
+        type: RETURN_REQUEST_TYPE,
+        urgency: "MEDIUM",
+        user: { connect: { id: req.user.id } },
+        leaveRequest: { connect: { id: status.leaveRequestId } },
+      },
+      include: { leaveRequest: { select: LEAVE_LINK_SELECT } },
+    });
+  } catch (error) {
+    // The partial unique index closed a race between two simultaneous requests.
+    if (error?.code === "P2002")
+      throw new ApiError("You already have a pending return request", 409, {
+        code: "RETURN_ALREADY_PENDING",
+      });
+    throw error;
+  }
+  res.status(201).json({
+    status: "success",
+    message: "Return request sent",
+    data,
+  });
+};
 
 // Requests Controllers
 const getMyRequests = async (req, res, next) => {
@@ -27,6 +96,7 @@ const getMyRequests = async (req, res, next) => {
       include: {
         user: { select: { id: true, name: true } },
         doctors: { select: { id: true, nameAR: true, nameEN: true } },
+        leaveRequest: { select: LEAVE_LINK_SELECT },
       },
       orderBy: queryObj.orderBy || { createdAt: "desc" },
       take: queryObj.take,
@@ -80,6 +150,12 @@ const createRequest = async (req, res, next) => {
       totalExpenseData,
     } = req.body;
 
+    // A rep on vacation may create ONLY a return request (the guard lets the
+    // route through; the request type is only known here).
+    assertVacationRequestType(req.vacation, type);
+    if (type === RETURN_REQUEST_TYPE)
+      return await createReturnRequest(req, res, description);
+
     const doctorIds = Array.isArray(rawDoctorIds)
       ? rawDoctorIds
       : doctorId
@@ -102,6 +178,8 @@ const createRequest = async (req, res, next) => {
     }
 
     let leaveDaysCount = null;
+    let leaveStart = null;
+    let leaveEnd = null;
     let resolvedDoctorIds = [];
     let resolvedExpenseData = [];
     let resolvedBudget = null;
@@ -148,16 +226,14 @@ const createRequest = async (req, res, next) => {
         );
       }
 
-      const start = date(leaveStartDate, "Leave start date");
-      const end = date(leaveEndDate, "Leave end date");
+      // Date-only validation (end >= start). Past start dates stay allowed.
+      const dates = validateLeaveDates(leaveStartDate, leaveEndDate);
+      leaveDaysCount = dates.days;
+      leaveStart = dates.start;
+      leaveEnd = dates.end;
 
-      if (start > end) {
-        return next(
-          new ApiError("Leave start date cannot be after end date", 400),
-        );
-      }
-
-      leaveDaysCount = Math.ceil((end - start) / (1000 * 60 * 60 * 24)) + 1;
+      // No overlap with the user's other pending leave or still-open approved leave.
+      await assertNoLeaveOverlap(req.user.id, dates.startKey, dates.endKey);
     } else if (type === "EXPENSE" || type === "MARKETING") {
       if (
         type === "EXPENSE" &&
@@ -305,8 +381,8 @@ const createRequest = async (req, res, next) => {
         type,
         urgency,
         user: { connect: { id: req.user.id } },
-        leaveStartDate: type === "LEAVE" ? new Date(leaveStartDate) : null,
-        leaveEndDate: type === "LEAVE" ? new Date(leaveEndDate) : null,
+        leaveStartDate: type === "LEAVE" ? leaveStart : null,
+        leaveEndDate: type === "LEAVE" ? leaveEnd : null,
         leaveDaysCount: type === "LEAVE" ? Number(leaveDaysCount) : null,
         leaveType: type === "LEAVE" ? leaveType : null,
         budget:
@@ -383,6 +459,21 @@ const updateRequest = async (req, res, next) => {
       return next(new ApiError("Cannot review your own request", 403));
     }
 
+    // Leave and return requests: only the rep's own manager decides.
+    if (MANAGER_ONLY_TYPES.has(existingRequest.type)) {
+      if (
+        req.user.role !== "MANAGER" ||
+        existingRequest.user?.managerId !== req.user.id
+      ) {
+        return next(
+          new ApiError(
+            "Only the rep's manager can review leave and return requests",
+            403,
+          ),
+        );
+      }
+    }
+
     // Enforce hierarchy scoping
     if (req.user.role === "SUPERVISOR") {
       if (existingRequest.user?.supervisorId !== req.user.id) {
@@ -432,6 +523,32 @@ const updateRequest = async (req, res, next) => {
           handledAt: new Date(),
         },
       });
+
+      if (
+        status === "APPROVED" &&
+        existingRequest.type === RETURN_REQUEST_TYPE
+      ) {
+        // Same transaction: close the linked leave so the rep becomes ACTIVE.
+        const closed = await tx.request.updateMany({
+          where: {
+            id: existingRequest.leaveRequestId ?? "",
+            type: "LEAVE",
+            status: "APPROVED",
+            returnedAt: null,
+          },
+          data: {
+            returnedAt: new Date(),
+            returnedById: req.user.id,
+            returnSource: "REQUEST",
+          },
+        });
+        if (closed.count !== 1)
+          throw new ApiError(
+            "This leave is already closed. The rep is no longer on vacation.",
+            409,
+            { code: "LEAVE_ALREADY_CLOSED" },
+          );
+      }
 
       if (status === "APPROVED" && existingRequest.type === "LEAVE") {
         const daysToIncrement = Number(existingRequest.leaveDaysCount) || 0;

@@ -10,6 +10,7 @@ import {
   resolveCoachingDoctors,
   validateCoachingReportBody,
 } from "../utils/coaching-validation.js";
+import { assertRepNotOnVacation } from "../utils/vacation.js";
 
 const doctorSelect = {
   id: true,
@@ -65,6 +66,7 @@ const addCoachingReport = async (req, res, next) => {
         : null;
     if (!rep || !canManageUser(req.user, rep) || rep.id === req.user.id)
       return next(new ApiError("Select a representative from your team", 403));
+    await assertRepNotOnVacation(rep.id, { name: rep.name });
 
     const fields = validateCoachingReportBody(req.body);
     const requestedDoctors = normalizeCoachingDoctors(req.body);

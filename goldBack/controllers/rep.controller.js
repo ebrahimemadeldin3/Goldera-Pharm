@@ -44,7 +44,7 @@ const getCurrentRep = async (req, res, next) => {
     res.status(200).json({
       status: "success",
       message: "Data fetched successfully",
-      data: rep,
+      data: { ...rep, vacation: req.vacation ?? null },
     });
   } catch (error) {
     console.error(error);

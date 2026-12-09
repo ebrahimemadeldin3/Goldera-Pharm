@@ -17,7 +17,8 @@ const getProfile = async (req, res) => {
   res.status(200).json({
     status: "success",
     message: "Data fetched successfully",
-    data: user,
+    // Reps: vacation state (set by the guard) so the app can lock the UI.
+    data: { ...user, vacation: req.vacation ?? null },
   });
 };
 

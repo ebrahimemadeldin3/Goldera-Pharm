@@ -21,6 +21,7 @@ import {
   validateVisitTime,
 } from "../utils/visit-validation.js";
 import { getSaudiDayBounds } from "../utils/working-week.js";
+import { assertRepNotOnVacation } from "../utils/vacation.js";
 
 async function resolveAccompanyingManager(companionType, accompanyingManagerId) {
   const selection = validateCompanionSelection(
@@ -115,6 +116,10 @@ const scheduleVisit = async (req, res, next) => {
     }
 
     validDate(date, "Visit date");
+    // New or future work for a rep on vacation is blocked; a visit dated before
+    // the vacation started is still allowed.
+    if (targetUserId !== req.user.id)
+      await assertRepNotOnVacation(targetUserId, { onOrAfterKey: date });
     text(doctorId, "Doctor");
     const normalizedTime = validateVisitTime(time, { required: false });
     const normalizedDuration = validateVisitDuration(duration, {
@@ -198,7 +203,11 @@ const addHistoricalVisit = async (req, res, next) => {
     text(doctorId, "Doctor");
     const { dateKey, time: normalizedTime, visitDateTime } =
       assertPastOrCurrentSaudiDateTime(date, time);
-    if (isManagerEntry) assertWithinBackdateLimit(dateKey, MAX_BACKDATE_DAYS);
+    if (isManagerEntry) {
+      assertWithinBackdateLimit(dateKey, MAX_BACKDATE_DAYS);
+      // Backdated visits before the leave started stay allowed.
+      await assertRepNotOnVacation(targetUserId, { onOrAfterKey: dateKey });
+    }
     const normalizedDuration = validateVisitDuration(duration, {
       required: true,
     });

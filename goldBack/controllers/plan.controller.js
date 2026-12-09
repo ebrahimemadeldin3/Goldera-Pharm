@@ -14,6 +14,7 @@ import {
   isSaudiFriday,
   toSaudiDateTime,
 } from "../utils/working-week.js";
+import { assertRepNotOnVacation } from "../utils/vacation.js";
 
 // Plans Controllers
 const createPlan = async (req, res, next) => {
@@ -26,6 +27,11 @@ const createPlan = async (req, res, next) => {
       !canManageUser(req.user, owner)
     )
       return next(new ApiError("Select a representative from your team", 403));
+    try {
+      await assertRepNotOnVacation(ownerId, { name: owner.name });
+    } catch (error) {
+      return next(error);
+    }
   }
   const {
     title,

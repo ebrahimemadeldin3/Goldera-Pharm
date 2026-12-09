@@ -1,3 +1,4 @@
+import { getVacationStatusMap } from "./vacation.js";
 import { ApiError } from "./apiError.js";
 
 export const DASHBOARD_TIME_ZONE = "Asia/Riyadh";
@@ -86,7 +87,7 @@ export async function buildDashboardScope(db, actor, query, now) {
   const district = selected(query.district, "district");
   const regionId = selected(query.regionId, "region");
   const territoryId = selected(query.territoryId, "territory");
-  const [members, rawRegions, doctorTerritories, pharmacies] =
+  const [rawMembers, rawRegions, doctorTerritories, pharmacies] =
     await Promise.all([
       db.user.findMany({
         where: {
@@ -129,6 +130,17 @@ export async function buildDashboardScope(db, actor, query, now) {
         orderBy: { id: "asc" },
       }),
     ]);
+  // Vacationing reps stay in every list (history is kept) but are flagged so
+  // headcount denominators can exclude them.
+  const vacationByUser = await getVacationStatusMap(
+    rawMembers.filter((member) => member.role === "MEDICAL_REP").map((m) => m.id),
+    { db },
+  );
+  const members = rawMembers.map((member) => ({
+    ...member,
+    onVacation: vacationByUser.get(member.id)?.onVacation ?? false,
+    vacationUntil: vacationByUser.get(member.id)?.endDate ?? null,
+  }));
   const regions = rawRegions.map((region) => ({
     ...region,
     district: districtForRegion(region.name),
