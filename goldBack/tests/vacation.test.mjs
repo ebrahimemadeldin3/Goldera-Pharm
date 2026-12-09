@@ -27,6 +27,7 @@ const matches = (row, where = {}) =>
   });
 
 const db = { users: [], requests: [] };
+const lastMatch = (rows, where) => [...rows].reverse().find((r) => matches(r, where)) ?? null;
 const fake = {
   user: {
     findUnique: async ({ where }) =>
@@ -34,8 +35,8 @@ const fake = {
   },
   request: {
     findMany: async ({ where }) => db.requests.filter((r) => matches(r, where)),
-    findFirst: async ({ where }) =>
-      db.requests.find((r) => matches(r, where)) ?? null,
+    // newest match first, like orderBy createdAt desc
+    findFirst: async ({ where }) => lastMatch(db.requests, where),
     findUnique: async ({ where }) => {
       const r = db.requests.find((x) => x.id === where.id);
       return r ? { ...r, user: db.users.find((u) => u.id === r.userId) } : null;
@@ -176,15 +177,13 @@ test("status: future start, active, ended-but-not-returned, returned", async () 
   assert.equal(active.onVacation, true);
   assert.equal(active.endDate, "2026-12-20");
   assert.equal(active.returnOverdue, false);
-  assert.equal(active.canRequestReturn, false);
+  assert.equal(active.returnRequest, null);
 
   const ended = await status(leave({ leaveEndDate: d("2026-12-07") }));
   assert.equal(ended.onVacation, true, "nothing changes automatically at endDate");
   assert.equal(ended.returnOverdue, true);
-  assert.equal(ended.canRequestReturn, true);
 
   const endsToday = await status(leave({ leaveEndDate: d("2026-12-08") }));
-  assert.equal(endsToday.canRequestReturn, true);
   assert.equal(endsToday.returnOverdue, false);
 
   const returned = await status(leave({ returnedAt: NOW }));
@@ -238,18 +237,19 @@ const repReq = (body, vac) => ({
   files: {},
 });
 
-test("return request: too early is 400 RETURN_TOO_EARLY", async () => {
+test("return request: accepted BEFORE the leave end date (early return)", async () => {
   reset();
-  db.requests = [leave()];
-  const vac = await vacation.getVacationStatus("rep", { now: new Date() });
-  // leave ends in the past relative to real now? force a future end for this case
   db.requests = [leave({ leaveStartDate: d("2020-01-01"), leaveEndDate: d("2999-01-01") })];
-  const real = await vacation.getVacationStatus("rep");
-  const { error } = await run(createRequest, repReq({ type: "RETURN_FROM_VACATION" }, real));
-  assert.equal(error.statusCode, 400);
-  assert.equal(error.code, "RETURN_TOO_EARLY");
-  assert.equal(db.requests.length, 1, "nothing created");
-  void vac;
+  const vac = await vacation.getVacationStatus("rep");
+  assert.equal(vac.onVacation, true);
+  const { error, res: r } = await run(createRequest, repReq({ type: "RETURN_FROM_VACATION" }, vac));
+  assert.equal(error, null);
+  assert.equal(r.code, 201);
+  assert.equal(db.requests.at(-1).leaveRequestId, "leave-1");
+  assert.equal(db.requests.at(-1).type, "RETURN_FROM_VACATION");
+  const after = await vacation.getVacationStatus("rep");
+  assert.equal(after.returnRequest.status, "PENDING", "status exposes the pending return request");
+  assert.equal("canRequestReturn" in after, false, "no on-or-after rule any more");
 });
 
 test("return request: not on vacation is rejected", async () => {
@@ -309,8 +309,9 @@ test("return approve: closes the leave in the same transaction, rep becomes ACTI
   assert.equal((await vacation.getVacationStatus("rep")).onVacation, false);
 });
 
-test("return reject: no status change, then the rep can resend", async () => {
+test("return reject: no status change, then the rep can resend (early return, leave not ended)", async () => {
   seedReturn();
+  db.requests[0].leaveEndDate = d("2999-01-01");
   const { error } = await run(updateRequest, managerReq("ret-1", "REJECTED"));
   assert.equal(error, null);
   assert.equal(db.requests.find((x) => x.id === "leave-1").returnedAt, null);
@@ -319,6 +320,9 @@ test("return reject: no status change, then the rep can resend", async () => {
   const resend = await run(createRequest, repReq({ type: "RETURN_FROM_VACATION" }, vac));
   assert.equal(resend.error, null);
   assert.equal(resend.res.code, 201);
+  const latest = await vacation.getVacationStatus("rep");
+  assert.equal(latest.returnRequest.id, resend.res.body.data.id, "latest return request is the resent one");
+  assert.equal(latest.returnRequest.status, "PENDING");
 });
 
 test("return approve: leave already closed (e.g. reactivated) is 409, nothing changes", async () => {

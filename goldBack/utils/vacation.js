@@ -60,7 +60,7 @@ export const ACTIVE_STATUS = Object.freeze({
   startDate: null,
   endDate: null,
   returnOverdue: false,
-  canRequestReturn: false,
+  returnRequest: null,
 });
 
 /** Pure: build the status object from a leave row (or null) and today's key. */
@@ -75,8 +75,10 @@ export function buildVacationStatus(leave, today) {
     startDate,
     endDate,
     returnOverdue: Boolean(endDate && endDate < today),
-    // A return request may be sent only on/after the end date (Riyadh).
-    canRequestReturn: Boolean(endDate && today >= endDate),
+    // Latest return request for this leave ({ id, status, response }) - filled
+    // by getVacationStatus. A return request may be sent at ANY time while on
+    // vacation (also before endDate); only one may be pending at once.
+    returnRequest: null,
   };
 }
 
@@ -96,7 +98,16 @@ export async function getVacationStatus(userId, { db = prisma, now } = {}) {
     where: { ...activeLeaveWhere(at), userId },
     select: LEAVE_SELECT,
   });
-  return buildVacationStatus(pickLeave(leaves), todayKey(at));
+  const status = buildVacationStatus(pickLeave(leaves), todayKey(at));
+  if (status.onVacation) {
+    status.returnRequest =
+      (await db.request.findFirst({
+        where: { leaveRequestId: status.leaveRequestId, type: RETURN_REQUEST_TYPE },
+        orderBy: { createdAt: "desc" },
+        select: { id: true, status: true, response: true },
+      })) ?? null;
+  }
+  return status;
 }
 
 /** Bulk version for lists: Map<userId, status> with an entry for every id. */
@@ -237,7 +248,8 @@ export const rangesOverlap = (aStart, aEnd, bStart, bEnd) =>
   aStart <= bEnd && bStart <= aEnd;
 
 /**
- * Rules for creating a return request. Pure, so it is unit-tested.
+ * Rules for creating a return request (allowed at any time while on vacation,
+ * including before the leave end date). Pure, so it is unit-tested.
  * `pendingReturn` is an existing PENDING return request for the same leave.
  */
 export function assertCanRequestReturn(status, pendingReturn) {
@@ -245,12 +257,6 @@ export function assertCanRequestReturn(status, pendingReturn) {
     throw new ApiError("You are not on vacation", 400, {
       code: "NOT_ON_VACATION",
     });
-  if (!status.canRequestReturn)
-    throw new ApiError(
-      `You can send a return request on or after ${status.endDate}. Ask your manager to reactivate you if you are back earlier.`,
-      400,
-      { code: "RETURN_TOO_EARLY" },
-    );
   if (pendingReturn)
     throw new ApiError("You already have a pending return request", 409, {
       code: "RETURN_ALREADY_PENDING",
