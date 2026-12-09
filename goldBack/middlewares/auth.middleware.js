@@ -2,6 +2,11 @@ import JWT from "jsonwebtoken";
 import { prisma } from "../config/db.js";
 import { JWT_ACCESS_SECRET_KEY } from "../config/index.js";
 import { ApiError } from "../utils/apiError.js";
+import {
+  getVacationStatus,
+  isRouteAllowedOnVacation,
+  onVacationError,
+} from "../utils/vacation.js";
 
 const guard = async (req, res, next) => {
   // 1) Check if token exists in request
@@ -55,6 +60,18 @@ const guard = async (req, res, next) => {
 
     // 5) Attach the user to the request object for future middleware or routes
     req.user = loggedUser;
+
+    // 5b) Vacation lock: a medical rep on vacation may only use the allow-list
+    //     in utils/vacation.js. Enforced here so it covers every route.
+    if (loggedUser.role === "MEDICAL_REP") {
+      req.vacation = await getVacationStatus(loggedUser.id);
+      if (
+        req.vacation.onVacation &&
+        !isRouteAllowedOnVacation(req.method, req.originalUrl)
+      ) {
+        return next(onVacationError(req.vacation));
+      }
+    }
 
     // 6) Continue to the next middleware or route handler
     next();
