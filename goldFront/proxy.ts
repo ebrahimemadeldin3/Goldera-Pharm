@@ -69,7 +69,10 @@ export function proxy(req: NextRequest) {
     return NextResponse.redirect(url);
   }
 
-  return NextResponse.next();
+  // Expose the pathname to server layouts (used by the vacation lock redirect).
+  const headers = new Headers(req.headers);
+  headers.set("x-pathname", url.pathname);
+  return NextResponse.next({ request: { headers } });
 }
 
 export const config = {

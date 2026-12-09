@@ -10,6 +10,18 @@ export interface LoginCredentials {
   password: string;
 }
 
+/** Vacation state computed by the backend (utils/vacation.js). Reps only. */
+export interface VacationStatus {
+  status: "ACTIVE" | "ON_VACATION";
+  onVacation: boolean;
+  leaveRequestId: string | null;
+  /** YYYY-MM-DD (Asia/Riyadh calendar date) */
+  startDate: string | null;
+  endDate: string | null;
+  returnOverdue: boolean;
+  canRequestReturn: boolean;
+}
+
 export interface AuthUser {
   id: string;
   name: string;
@@ -37,6 +49,7 @@ export interface AuthUser {
   managerId: string | null;
   createdAt: string;
   updatedAt: string;
+  vacation?: VacationStatus | null;
 }
 
 export type NotificationItem = {

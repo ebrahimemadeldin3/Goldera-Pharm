@@ -4,6 +4,8 @@ import { Toaster } from "@/components/ui/sonner";
 import { RoleUIProvider } from "@/core/ui/role-ui-context";
 import { getCurrentUser } from "@/features/auth/api";
 import { redirect } from "next/navigation";
+import { headers } from "next/headers";
+import { VacationLock } from "@/features/vacation/components/VacationLock";
 
 export default async function DashboardLayout({
   children,
@@ -15,9 +17,19 @@ export default async function DashboardLayout({
     redirect("/");
   }
 
+  // Vacation lock: a rep on vacation may only open /rep/requests*. Hard loads
+  // are redirected here before any page renders; client navigations are
+  // handled by <VacationLock />.
+  const vacation = user.data.vacation ?? null;
+  if (user.data.role === "MEDICAL_REP" && vacation?.onVacation) {
+    const pathname = (await headers()).get("x-pathname") ?? "";
+    if (!pathname.startsWith("/rep/requests")) redirect("/rep/requests");
+  }
+
   return (
     <RoleUIProvider
       role={user.data.role}
+      vacation={vacation}
       user={{
         id: user.data.id,
         name: user.data.name,
@@ -33,6 +45,7 @@ export default async function DashboardLayout({
         <section className="flex h-dvh min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
           <Header />
           <main className="min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain">
+            <VacationLock />
             {children}
           </main>
         </section>

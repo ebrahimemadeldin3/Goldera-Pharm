@@ -2,6 +2,7 @@
 import { updateLastApiRequestTime } from "@/lib/utils/get-last-refresh-time";
 import { ApiError } from "./api-error";
 import { cookies } from "next/headers";
+import { redirect } from "next/navigation";
 
 export async function apiFetch<T>(
   endpoint: string,
@@ -31,11 +32,16 @@ export async function apiFetch<T>(
       ...options,
     },
   );
+  let onVacation = false;
   if (!res.ok) {
     let error: ApiError;
 
     try {
       const data = await res.json();
+      if (res.status === 403 && data.code === "ON_VACATION") {
+        // Backend vacation lock hit (e.g. a stale page). Handled globally below.
+        onVacation = true;
+      }
       error = {
         statusCode: data.statusCode || data.err?.statusCode || res.status,
         code: data.code || data.status || "API_ERROR",
@@ -50,6 +56,9 @@ export async function apiFetch<T>(
         message: "Something went wrong",
       };
     }
+    // Global handling: a rep on vacation is sent to the only page they can use.
+    // (redirect() must run outside the try/catch above.)
+    if (onVacation) redirect("/rep/requests");
     throw error;
   }
 

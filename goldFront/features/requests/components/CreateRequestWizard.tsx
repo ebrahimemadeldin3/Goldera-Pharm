@@ -9,7 +9,10 @@ import {
   type SubmitRequestFormValues,
 } from "@/features/requests/lib/schemas";
 import { createRequestAction } from "@/features/requests/api";
-import { RequestType } from "@/lib/types";
+import type { RequestType as AnyRequestType } from "@/lib/types";
+
+// The wizard never creates return requests (those have their own panel).
+type RequestType = Exclude<AnyRequestType, "RETURN_FROM_VACATION">;
 import {
   Form,
   FormControl,
@@ -166,6 +169,16 @@ export default function CreateRequestWizard({
   });
 
   const watched = useWatch({ control: form.control });
+  const leaveDays =
+    watched.leaveStartDate &&
+    watched.leaveEndDate &&
+    watched.leaveEndDate >= watched.leaveStartDate
+      ? Math.round(
+          (Date.parse(`${watched.leaveEndDate}T00:00:00Z`) -
+            Date.parse(`${watched.leaveStartDate}T00:00:00Z`)) /
+            86400000,
+        ) + 1
+      : 0;
 
   const handleSelectType = (type: RequestType) => {
     if (
@@ -768,11 +781,17 @@ export default function CreateRequestWizard({
                         <FormControl>
                           <Input
                             type="date"
+                            min={watched.leaveStartDate || undefined}
                             {...field}
                             className="h-10 rounded-[10px] border-[#DDE3EE] bg-white text-xs"
                           />
                         </FormControl>
                         <FormMessage />
+                        {leaveDays ? (
+                          <p className="pt-1 text-[11px] font-medium text-[#5B667A]">
+                            {leaveDays} {leaveDays === 1 ? "day" : "days"}
+                          </p>
+                        ) : null}
                       </FormItem>
                     )}
                   />

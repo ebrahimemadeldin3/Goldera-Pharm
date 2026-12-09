@@ -84,6 +84,10 @@ export function mapRequestApiResponseToTRequest(
     leaveStartDate: apiResponse.leaveStartDate,
     leaveEndDate: apiResponse.leaveEndDate,
     leaveDaysCount: apiResponse.leaveDaysCount,
+    leaveRequestId: apiResponse.leaveRequestId ?? null,
+    returnedAt: apiResponse.returnedAt ?? null,
+    returnSource: apiResponse.returnSource ?? null,
+    leaveRequest: apiResponse.leaveRequest ?? null,
     // EXPENSE / MARKETING fields
     doctorIds: apiResponse.doctorIds ?? doctors.map((doctor) => doctor.id),
     doctorName:

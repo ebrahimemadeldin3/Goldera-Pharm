@@ -15,6 +15,7 @@ import { TablePaginationFooter } from "@/components/ui/table-pagination-footer";
 import {
   Dialog,
   DialogContent,
+  DialogDescription,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
@@ -94,6 +95,8 @@ const getTypeLabel = (type: string) => {
       return "Monthly Marketing";
     case "LEAVE":
       return "Leave Request";
+    case "RETURN_FROM_VACATION":
+      return "Return from Vacation";
     case "SAMPLE":
       return "Sample Allocation";
     case "PERSONAL_EXPENSE":
@@ -269,7 +272,6 @@ export default function RequestHistory({
         onOpenChange={(open) => !open && setSelectedRequest(null)}
       >
         <DialogContent
-          aria-describedby={undefined}
           className="max-w-md rounded-[14px] border border-[#E5E8EF] bg-white p-6 space-y-4"
         >
           <DialogHeader>
@@ -282,6 +284,9 @@ export default function RequestHistory({
             <DialogTitle className="text-lg font-bold text-[#182033]">
               {selectedRequest?.title || selectedRequest?.subject}
             </DialogTitle>
+            <DialogDescription className="sr-only">
+              Details and status of this request.
+            </DialogDescription>
           </DialogHeader>
 
           {selectedRequest && (
@@ -334,6 +339,56 @@ export default function RequestHistory({
                       {formatDate(selectedRequest.leaveStartDate)} – {formatDate(selectedRequest.leaveEndDate)}
                     </span>
                   </div>
+                  {selectedRequest.leaveDaysCount ? (
+                    <div className="flex justify-between">
+                      <span className="text-[#667085]">Duration</span>
+                      <span className="font-bold text-[#182033]">
+                        {selectedRequest.leaveDaysCount}{" "}
+                        {selectedRequest.leaveDaysCount === 1 ? "day" : "days"}
+                      </span>
+                    </div>
+                  ) : null}
+                  {selectedRequest.status === "APPROVED" && (
+                    <div className="flex justify-between">
+                      <span className="text-[#667085]">Vacation</span>
+                      <span className="font-bold text-[#182033]">
+                        {selectedRequest.returnedAt
+                          ? `Ended ${formatDate(selectedRequest.returnedAt)}`
+                          : "In effect / awaiting return"}
+                      </span>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {selectedRequest.type === "RETURN_FROM_VACATION" && (
+                <div className="rounded-[10px] border border-[#CBEFDD] bg-[#E9F8F1]/40 p-3 space-y-1.5">
+                  <p className="font-bold text-[#168557]">Linked Leave</p>
+                  <div className="flex justify-between">
+                    <span className="text-[#667085]">Period</span>
+                    <span className="font-bold text-[#182033]">
+                      {formatDate(selectedRequest.leaveRequest?.leaveStartDate)} –{" "}
+                      {formatDate(selectedRequest.leaveRequest?.leaveEndDate)}
+                    </span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-[#667085]">Return status</span>
+                    <span className="font-bold text-[#182033]">
+                      {selectedRequest.status === "PENDING"
+                        ? "Waiting for manager approval"
+                        : selectedRequest.status === "APPROVED"
+                          ? "Approved - you are active again"
+                          : "Rejected - you may send a new request"}
+                    </span>
+                  </div>
+                  {selectedRequest.response ? (
+                    <div className="flex justify-between gap-3">
+                      <span className="text-[#667085]">Manager note</span>
+                      <span className="font-bold text-[#182033] text-right">
+                        {selectedRequest.response}
+                      </span>
+                    </div>
+                  ) : null}
                 </div>
               )}
 

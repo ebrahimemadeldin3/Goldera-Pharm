@@ -468,3 +468,30 @@ export async function getMarketingDoctorsLookupAction(params: {
     };
   }
 }
+
+/**
+ * Server action: a rep on vacation asks to return to work.
+ * The backend validates: on vacation, today >= endDate (Riyadh), no pending return request.
+ */
+export async function sendReturnRequestAction(note?: string) {
+  try {
+    await apiFetch<void>("/api/requests", {
+      method: "POST",
+      body: JSON.stringify({
+        type: "RETURN_FROM_VACATION",
+        ...(note?.trim() ? { description: note.trim() } : {}),
+      }),
+    });
+    return { success: true as const };
+  } catch (error) {
+    const err = error as ApiError;
+    return {
+      success: false as const,
+      error: {
+        code: err.code || "CREATE_ERROR",
+        message: err.message || "Failed to send the return request",
+        statusCode: err.statusCode || 500,
+      },
+    };
+  }
+}

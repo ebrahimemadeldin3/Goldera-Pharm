@@ -25,7 +25,8 @@ export type RequestType =
   | "MONTHLY_MARKETING"
   | "SAMPLE"
   | "LEAVE"
-  | "PERSONAL_EXPENSE";
+  | "PERSONAL_EXPENSE"
+  | "RETURN_FROM_VACATION";
 export type RequestStatus = "PENDING" | "APPROVED" | "REJECTED";
 export type RequestUrgency = "low" | "medium" | "high" | "priority";
 /**

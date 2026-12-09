@@ -35,6 +35,18 @@ export type TRequest = {
   leaveStartDate?: string | null;
   leaveEndDate?: string | null;
   leaveDaysCount?: number | null;
+  // RETURN_FROM_VACATION fields (the leave it closes)
+  leaveRequestId?: string | null;
+  returnedAt?: string | null;
+  returnSource?: "REQUEST" | "MANAGER_REACTIVATE" | null;
+  leaveRequest?: {
+    id: string;
+    leaveStartDate: string | null;
+    leaveEndDate: string | null;
+    leaveType: string | null;
+    leaveDaysCount?: number | null;
+    returnedAt: string | null;
+  } | null;
   // EXPENSE / MARKETING fields
   doctorIds?: string[] | null;
   doctorName?: string | null;
@@ -122,6 +134,18 @@ export type RequestApiResponse = {
   leaveStartDate?: string | null;
   leaveEndDate?: string | null;
   leaveDaysCount?: number | null;
+  // RETURN_FROM_VACATION fields (the leave it closes)
+  leaveRequestId?: string | null;
+  returnedAt?: string | null;
+  returnSource?: "REQUEST" | "MANAGER_REACTIVATE" | null;
+  leaveRequest?: {
+    id: string;
+    leaveStartDate: string | null;
+    leaveEndDate: string | null;
+    leaveType: string | null;
+    leaveDaysCount?: number | null;
+    returnedAt: string | null;
+  } | null;
   // EXPENSE / MARKETING fields
   doctorIds?: string[] | null;
   doctorName?: string | null;
