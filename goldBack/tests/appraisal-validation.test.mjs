@@ -202,13 +202,23 @@ test("only the employee acknowledges, only from SUBMITTED, once, accept=true", (
 });
 
 test("only a MANAGER approves, only from ACKNOWLEDGED, and never twice", () => {
-  assertCanApprove({ ...base, status: "ACKNOWLEDGED" }, manager);
-  throwsStatus(() => assertCanApprove({ ...base, status: "ACKNOWLEDGED" }, rep), 403);
-  throwsStatus(() => assertCanApprove({ ...base, status: "ACKNOWLEDGED" }, { id: "s", role: "SUPERVISOR" }), 403);
-  throwsStatus(() => assertCanApprove(base, manager), 409);
-  throwsStatus(() => assertCanApprove({ ...base, status: "APPROVED" }, manager), 409, /already approved/);
-  throwsStatus(() => assertCanApprove({ ...base, status: "LEGACY" }, manager), 409);
+  const own = (over = {}) => ({ ...base, rep: { id: base.repId, managerId: manager.id }, ...over });
+  assertCanApprove(own({ status: "ACKNOWLEDGED" }), manager);
+  throwsStatus(() => assertCanApprove(own({ status: "ACKNOWLEDGED" }), rep), 403);
+  throwsStatus(() => assertCanApprove(own({ status: "ACKNOWLEDGED" }), { id: "s", role: "SUPERVISOR" }), 403);
+  throwsStatus(() => assertCanApprove(own(), manager), 409);
+  throwsStatus(() => assertCanApprove(own({ status: "APPROVED" }), manager), 409, /already approved/);
+  throwsStatus(() => assertCanApprove(own({ status: "LEGACY" }), manager), 409);
   throwsStatus(() => assertCanApprove(null, manager), 404);
+});
+
+test("another manager cannot approve (403, checked before the status)", () => {
+  const other = { id: "other-manager", role: "MANAGER" };
+  const theirs = { ...base, rep: { id: base.repId, managerId: manager.id } };
+  throwsStatus(() => assertCanApprove({ ...theirs, status: "ACKNOWLEDGED" }, other), 403);
+  throwsStatus(() => assertCanApprove({ ...theirs, status: "SUBMITTED" }, other), 403, /not allowed/);
+  throwsStatus(() => assertCanApprove({ ...theirs, status: "APPROVED" }, other), 403);
+  throwsStatus(() => assertCanApprove({ ...base, status: "ACKNOWLEDGED" }, manager), 403); // rep not loaded
 });
 
 test("quarterPeriodFilter covers the whole Riyadh quarter, end day included", () => {

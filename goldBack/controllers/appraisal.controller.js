@@ -368,7 +368,10 @@ const acknowledgeAppraisal = async (req, res, next) => {
 const approveAppraisal = async (req, res, next) => {
   try {
     const { id } = req.params;
-    const appraisal = await prisma.appraisal.findUnique({ where: { id } });
+    const appraisal = await prisma.appraisal.findUnique({
+      where: { id },
+      include: { rep: { select: { id: true, managerId: true, supervisorId: true } } },
+    });
     assertCanApprove(appraisal, req.user);
 
     const changed = await prisma.appraisal.updateMany({

@@ -1,4 +1,5 @@
 import { ApiError } from "./apiError.js";
+import { canManageUser } from "./validation.js";
 import {
   APPRAISAL_BANDS,
   APPRAISAL_CRITERIA_KEYS,
@@ -283,11 +284,16 @@ export function assertCanAcknowledge(appraisal, actor, body = {}) {
   return validateEmployeeComment(body.comment);
 }
 
-/** Country-manager approval: MANAGER only, ACKNOWLEDGED only. */
+/**
+ * Manager approval: MANAGER only, and only for an employee of that manager
+ * (`appraisal.rep` must be loaded). ACKNOWLEDGED only.
+ */
 export function assertCanApprove(appraisal, actor) {
   if (!appraisal) throw new ApiError("Appraisal not found", 404);
   if (actor.role !== "MANAGER")
     throw new ApiError("Only a manager can approve an appraisal", 403);
+  if (!canManageUser(actor, appraisal.rep))
+    throw new ApiError("You are not allowed to approve this appraisal", 403);
   if (appraisal.status === APPRAISAL_STATUS.APPROVED)
     throw new ApiError("This appraisal is already approved", 409);
   if (appraisal.status !== APPRAISAL_STATUS.ACKNOWLEDGED)
