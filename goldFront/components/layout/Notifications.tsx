@@ -24,6 +24,7 @@ import {
 import {
   Sheet,
   SheetContent,
+  SheetDescription,
   SheetFooter,
   SheetHeader,
   SheetTitle,
@@ -110,6 +111,7 @@ function formatNotificationTime(value: string) {
   if (days === 1) return "Yesterday";
 
   return parsed.toLocaleDateString(undefined, {
+    timeZone: "Asia/Riyadh",
     month: "short",
     day: "numeric",
   });
@@ -523,12 +525,14 @@ function Notifications() {
         <SheetContent
           side="bottom"
           hideCloseButton
-          aria-describedby={undefined}
           overlayClassName="bg-gp-navy-900/45"
           className="border-gp-border-default shadow-gp-dialog max-h-[85dvh] gap-0 overflow-hidden rounded-t-[18px] bg-white p-0"
         >
           <SheetHeader className="sr-only">
             <SheetTitle>Notifications</SheetTitle>
+            <SheetDescription>
+              Recent updates about your requests, plans and reports.
+            </SheetDescription>
           </SheetHeader>
           {panel}
           <SheetFooter className="hidden" />
