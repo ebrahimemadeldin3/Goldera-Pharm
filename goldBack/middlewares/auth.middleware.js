@@ -19,8 +19,6 @@ const guard = async (req, res, next) => {
     req.headers.authorization.startsWith("Bearer ")
   ) {
     token = req.headers.authorization.split(" ")[1];
-  } else if (req.body && req.body.token) {
-    token = req.body.token;
   }
 
   // 2) If no token is found, return an error
@@ -28,10 +26,20 @@ const guard = async (req, res, next) => {
     return next(new ApiError("Not authenticated to perform this action.", 401));
   }
 
+  // 3) Verify the token. Only a bad/expired token is a 401.
+  let decoded;
   try {
-    // 3) Verify the token
-    const decoded = await JWT.verify(token, JWT_ACCESS_SECRET_KEY);
+    decoded = JWT.verify(token, JWT_ACCESS_SECRET_KEY);
+  } catch {
+    return next(
+      new ApiError(
+        "Something went wrong with access token, please log in again.",
+        401,
+      ),
+    );
+  }
 
+  try {
     // 4) Find the user based on decoded token
     const loggedUser = await prisma.user.findUnique({
       where: { id: decoded.userId },
@@ -51,11 +59,17 @@ const guard = async (req, res, next) => {
     });
 
     if (!loggedUser) {
-      return next(new ApiError("User not found", 404));
+      return next(
+        new ApiError("Your session is no longer valid, please log in again.", 401),
+      );
     }
 
     if (loggedUser.isActive === false) {
-      return next(new ApiError("Account is deactivated", 403));
+      return next(
+        new ApiError("Account is deactivated", 403, {
+          code: "ACCOUNT_DEACTIVATED",
+        }),
+      );
     }
 
     // 5) Attach the user to the request object for future middleware or routes
@@ -76,14 +90,8 @@ const guard = async (req, res, next) => {
     // 6) Continue to the next middleware or route handler
     next();
   } catch (error) {
-    console.error("Token verification error:", error);
-
-    return next(
-      new ApiError(
-        "Something went wrong with access token, please log in again.",
-        401
-      )
-    );
+    // Database or other unexpected failure: not an authentication problem.
+    return next(error);
   }
 };
 

@@ -20,16 +20,15 @@ The **GolderaPharma CRM Backend** is a RESTful API powering a three-tier pharmac
 ## 🔐 2. Authentication & Authorization
 
 ### 2.1 Token Handling
-All protected endpoints require a valid JWT token. The server checks for tokens in three places (in order of priority):
+All protected endpoints require a valid JWT token. The server checks for tokens in two places (in order of priority):
 1. **HTTP Header (Recommended):** `Authorization: Bearer <accessToken>`
 2. **Cookie:** `accessToken=<token>`
-3. **Request Body:** `{ "token": "<token>" }`
 
 ### 2.2 Role-Based Access Control (RBAC) Matrix
 
 | Resource / Endpoint | `MANAGER` | `SUPERVISOR` | `MEDICAL_REP` | Notes |
 | :--- | :---: | :---: | :---: | :--- |
-| **Auth** (`/auth/login`, `/auth/signup`) | Public | Public | Public | Standard authentication |
+| **Auth** (`/auth/login`) | Public | Public | Public | Login only; accounts are created by a manager (`POST /api/managers/users`) |
 | **Profile** (`/profiles/**`) | ✅ | ✅ | ✅ | Own profile & avatar |
 | **Dashboard** (`/dashboard/reps`) | ❌ | ❌ | ✅ | Rep KPI dashboard |
 | **Dashboard** (`/dashboard/managers`) | ✅ | ❌ | ❌ | Manager overview dashboard |
@@ -155,22 +154,6 @@ File uploads use `multipart/form-data`. Handled formats:
   "token": "eyJhbGciOiJIUzI1NiIsIn..."
 }
 ```
-
-#### 2. Signup
-- **Endpoint:** `POST /api/auth/signup`
-- **Auth:** Public
-- **Request Body:**
-```json
-{
-  "name": "Tariq Mansoor",
-  "email": "tariq@golderapharm.com",
-  "password": "SecurePassword123",
-  "phone": "+966512345678",
-  "role": "MEDICAL_REP", // "MANAGER" | "SUPERVISOR" | "MEDICAL_REP"
-  "dateOfBirth": "1995-08-20"
-}
-```
-- **Response (201 Created):** Same structure as login with new user data and JWT token.
 
 ---
 
