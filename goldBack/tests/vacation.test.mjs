@@ -396,7 +396,6 @@ test("lock allow-list is exact (pure matcher)", () => {
     ["GET", "/api/profiles"],
     ["GET", "/api/reps/me"],
     ["GET", "/api/notifications"],
-    ["PATCH", "/api/notifications"],
     ["GET", "/api/requests"],
     ["GET", "/api/requests?page=1&limit=1000"],
     ["POST", "/api/requests"],
@@ -405,6 +404,7 @@ test("lock allow-list is exact (pure matcher)", () => {
     assert.equal(ok(m, p), true, `${m} ${p}`);
   for (const [m, p] of [
     ["PATCH", "/api/profiles"],
+    ["PATCH", "/api/notifications"], // no such route: not allow-listed
     ["POST", "/api/profiles/profile-image"],
     ["GET", "/api/reps"],
     ["GET", "/api/reps/dashboard"],
@@ -433,7 +433,7 @@ test("guard: rep on vacation gets 403 ON_VACATION outside the allow-list, passes
     assert.equal(error.code, "ON_VACATION");
     assert.match(error.message, /on vacation/i);
   }
-  for (const [m, u] of [["GET", "/api/profiles"], ["GET", "/api/reps/me"], ["GET", "/api/notifications"], ["PATCH", "/api/notifications"], ["GET", "/api/requests?page=1"], ["POST", "/api/requests"]]) {
+  for (const [m, u] of [["GET", "/api/profiles"], ["GET", "/api/reps/me"], ["GET", "/api/notifications"], ["GET", "/api/requests?page=1"], ["POST", "/api/requests"]]) {
     const { error, req } = await guardCall("rep", m, u);
     assert.equal(error, null, `${m} ${u}`);
     assert.equal(req.vacation.onVacation, true);

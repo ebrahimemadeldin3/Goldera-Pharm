@@ -246,7 +246,7 @@ const stripTrailingSlash = (path) =>
  *  - POST /api/auth/login (never behind guard, listed for completeness)
  *  - GET  /api/profiles          (dashboard layout loads the user with it)
  *  - GET  /api/reps/me
- *  - GET|PATCH /api/notifications
+ *  - GET  /api/notifications
  *  - GET  /api/requests          (own requests)
  *  - POST /api/requests          (guard lets it through; the controller then
  *                                  accepts ONLY type RETURN_FROM_VACATION)
@@ -257,7 +257,6 @@ const ALLOWED = [
   ["GET", "/api/profiles"],
   ["GET", "/api/reps/me"],
   ["GET", "/api/notifications"],
-  ["PATCH", "/api/notifications"],
   ["GET", "/api/requests"],
   ["POST", "/api/requests"],
 ];
