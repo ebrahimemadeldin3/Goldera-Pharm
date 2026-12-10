@@ -128,6 +128,108 @@ export async function getVacationStatusMap(userIds, { db = prisma, now } = {}) {
   );
 }
 
+/* --------------------------- vacation day counts --------------------------- */
+
+const keyDiff = (fromKey, toKey) =>
+  Math.round(
+    (new Date(`${toKey}T00:00:00.000Z`) - new Date(`${fromKey}T00:00:00.000Z`)) /
+      86400000,
+  );
+
+/**
+ * Pure: classify one APPROVED leave and count the days actually taken.
+ * All comparisons use Riyadh date keys (inclusive), never raw timestamps.
+ *  - legacy (returnSource NULL, returnedAt set): planned days. returnedAt is the
+ *    backfill timestamp for these, so it is never used.
+ *  - closed (REQUEST / MANAGER_REACTIVATE): start .. day BEFORE the return day.
+ *  - open: start .. today. Future start: 0.
+ */
+export function describeLeave(leave, today) {
+  const start = dateOnlyKey(leave.leaveStartDate);
+  const end = dateOnlyKey(leave.leaveEndDate);
+  const planned =
+    leave.leaveDaysCount ?? (start && end ? keyDiff(start, end) + 1 : 0);
+  const base = {
+    id: leave.id,
+    leaveType: leave.leaveType ?? null,
+    startDate: start,
+    endDate: end,
+    plannedDays: planned,
+    returnedDate: null,
+  };
+  if (leave.returnedAt && !leave.returnSource) {
+    return { ...base, actualDays: start && start <= today ? planned : 0, state: "LEGACY" };
+  }
+  if (leave.returnedAt) {
+    const returnKey = getSaudiDateKey(leave.returnedAt);
+    return {
+      ...base,
+      returnedDate: returnKey,
+      actualDays: start && start <= today ? Math.max(0, keyDiff(start, returnKey)) : 0,
+      state: end && returnKey <= end ? "RETURNED_EARLY" : "RETURNED",
+    };
+  }
+  if (!start || start > today) return { ...base, actualDays: 0, state: "UPCOMING" };
+  return { ...base, actualDays: keyDiff(start, today) + 1, state: "ON_VACATION" };
+}
+
+/** Pure: per-rep totals from that rep's APPROVED leave rows. */
+export function buildVacationStats(leaves, today, { withHistory = false } = {}) {
+  const described = leaves.map((l) => describeLeave(l, today));
+  const open = described.filter((l) => l.state === "ON_VACATION");
+  // Same tie-break as the status helper: latest end date wins.
+  const current = open.reduce(
+    (best, l) => (!best || (l.endDate ?? "") > (best.endDate ?? "") ? l : best),
+    null,
+  );
+  const stats = {
+    vacationDaysTaken: described.reduce((sum, l) => sum + l.actualDays, 0),
+    currentVacation: current
+      ? {
+          dayNumber: current.actualDays,
+          plannedDays: current.plannedDays,
+          overdueDays: current.endDate
+            ? Math.max(0, keyDiff(current.endDate, today))
+            : 0,
+        }
+      : null,
+  };
+  if (withHistory)
+    stats.history = described.sort((a, b) =>
+      (b.startDate ?? "").localeCompare(a.startDate ?? ""),
+    );
+  return stats;
+}
+
+/** Bulk: Map<userId, stats> in ONE query for all ids (no N+1). */
+export async function getVacationStatsMap(
+  userIds,
+  { db = prisma, now, withHistory = false } = {},
+) {
+  const ids = [...new Set((userIds ?? []).filter(Boolean))];
+  const today = todayKey(now ?? new Date());
+  const byUser = new Map(ids.map((id) => [id, []]));
+  if (ids.length) {
+    const leaves = await db.request.findMany({
+      where: { type: "LEAVE", status: "APPROVED", userId: { in: ids } },
+      select: {
+        id: true,
+        userId: true,
+        leaveType: true,
+        leaveStartDate: true,
+        leaveEndDate: true,
+        leaveDaysCount: true,
+        returnedAt: true,
+        returnSource: true,
+      },
+    });
+    for (const leave of leaves) byUser.get(leave.userId)?.push(leave);
+  }
+  return new Map(
+    ids.map((id) => [id, buildVacationStats(byUser.get(id), today, { withHistory })]),
+  );
+}
+
 /** Ids of reps (among userIds) currently on vacation. */
 export async function getOnVacationIds(userIds, opts) {
   const map = await getVacationStatusMap(userIds, opts);

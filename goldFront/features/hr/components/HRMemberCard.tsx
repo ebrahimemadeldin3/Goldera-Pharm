@@ -10,6 +10,7 @@ import {
   CalendarDays,
   FileText,
   GraduationCap,
+  History,
   IdCard,
   Info,
   Mail,
@@ -38,6 +39,7 @@ import {
 import { cn, getInitials } from "@/lib/utils";
 import type { HRMember } from "../lib/types";
 import { formatDateKey } from "@/features/vacation/lib/dates";
+import { VacationHistoryDialog } from "./dialogs/VacationHistoryDialog";
 import { ReactivateRepDialog } from "./dialogs/ReactivateRepDialog";
 import {
   formatHRDate,
@@ -135,6 +137,7 @@ export function HRMemberCard({
 }: HRMemberCardProps) {
   const [showMoreInfo, setShowMoreInfo] = useState(false);
   const [reactivateOpen, setReactivateOpen] = useState(false);
+  const [historyOpen, setHistoryOpen] = useState(false);
   const onVacation = isOnVacation(member);
   const returnOverdue = onVacation && member.vacation?.returnOverdue === true;
   const isSupervisor = member.role === "SUPERVISOR";
@@ -150,6 +153,11 @@ export function HRMemberCard({
   const coverage = getHRMemberCoverage(member);
   const leaveDays = getApprovedLeaveDays(member.leaveDaysCountTotal);
   const leaveValue = `${leaveDays.toLocaleString()} ${leaveDays === 1 ? "day" : "days"}`;
+  const isRep = member.role !== "SUPERVISOR";
+  const daysTaken = member.vacation?.vacationDaysTaken ?? 0;
+  const daysTakenValue = `${daysTaken.toLocaleString()} ${daysTaken === 1 ? "day" : "days"}`;
+  const currentVacation = onVacation ? member.vacation?.currentVacation : null;
+  const hasHistory = isRep && member.vacation?.history !== undefined;
   const hasAdditionalInformation = Boolean(
     member.phone ||
     member.department ||
@@ -160,7 +168,7 @@ export function HRMemberCard({
     member.certificates?.length,
   );
   const hasSecondaryActions =
-    hasAdditionalInformation || Boolean(resumeUrl) || onVacation;
+    hasAdditionalInformation || Boolean(resumeUrl) || onVacation || hasHistory;
   const status =
     member.isActive === true
       ? {
@@ -333,10 +341,33 @@ export function HRMemberCard({
 
           <InformationGroup icon={CalendarCheck2} title="Leave / Activity">
             <InformationItem
-              label="Approved leave"
+              label="Approved leave (planned)"
               value={leaveValue}
               fallback="No approved leave"
             />
+            {isRep && (
+              <InformationItem
+                label="Vacation days taken"
+                value={daysTakenValue}
+                fallback="0 days"
+              />
+            )}
+            {currentVacation && (
+              <div className="grid min-w-0 grid-cols-[92px_minmax(0,1fr)] gap-2 text-[13px] leading-5">
+                <dt className="text-gp-text-muted font-medium">
+                  Current vacation
+                </dt>
+                <dd className="text-gp-navy-900 min-w-0 font-semibold">
+                  Day {currentVacation.dayNumber} of{" "}
+                  {currentVacation.plannedDays}
+                  {currentVacation.overdueDays > 0 && (
+                    <span className="text-gp-danger ml-1.5 text-xs font-semibold">
+                      +{currentVacation.overdueDays} overdue
+                    </span>
+                  )}
+                </dd>
+              </div>
+            )}
           </InformationGroup>
         </div>
 
@@ -395,6 +426,15 @@ export function HRMemberCard({
                       Reactivate
                     </DropdownMenuItem>
                   )}
+                  {hasHistory && (
+                    <DropdownMenuItem
+                      onSelect={() => setHistoryOpen(true)}
+                      className="text-gp-navy-900 focus:bg-gp-gold-50 focus:text-gp-gold-700 h-9 cursor-pointer rounded-[8px] px-2.5 font-medium"
+                    >
+                      <History className="size-4" aria-hidden="true" />
+                      Vacation history
+                    </DropdownMenuItem>
+                  )}
                   {hasAdditionalInformation && (
                     <DropdownMenuItem
                       onSelect={() => setShowMoreInfo((current) => !current)}
@@ -425,6 +465,14 @@ export function HRMemberCard({
             )}
           </div>
         </footer>
+
+        {hasHistory && (
+          <VacationHistoryDialog
+            member={member}
+            open={historyOpen}
+            onOpenChange={setHistoryOpen}
+          />
+        )}
 
         {onVacation && (
           <ReactivateRepDialog

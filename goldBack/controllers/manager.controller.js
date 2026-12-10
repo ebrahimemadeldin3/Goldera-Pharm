@@ -14,15 +14,23 @@ import {
   activeLeaveWhere,
   getVacationStatus,
   getVacationStatusMap,
+  getVacationStatsMap,
 } from "../utils/vacation.js";
 
 // Attach `vacation` to each user (reps only; everyone else is always ACTIVE).
-const withVacation = async (users) => {
+// Status + day counts come from two bulk queries (no per-user queries).
+const withVacation = async (users, { withHistory = false } = {}) => {
   const repIds = users.filter((u) => u.role === "MEDICAL_REP").map((u) => u.id);
-  const map = await getVacationStatusMap(repIds);
+  const [map, stats] = await Promise.all([
+    getVacationStatusMap(repIds),
+    getVacationStatsMap(repIds, { withHistory }),
+  ]);
   return users.map((u) => ({
     ...u,
-    vacation: map.get(u.id) ?? { ...ACTIVE_STATUS },
+    vacation: {
+      ...(map.get(u.id) ?? { ...ACTIVE_STATUS }),
+      ...(stats.get(u.id) ?? { vacationDaysTaken: 0, currentVacation: null }),
+    },
   }));
 };
 
@@ -357,7 +365,7 @@ const getAllUsers = async (req, res, next) => {
         active: scopeCount - onVacationCount,
         onVacation: onVacationCount,
       },
-      data: await withVacation(users),
+      data: await withVacation(users, { withHistory: true }),
     });
   } catch (error) {
     console.error(error);

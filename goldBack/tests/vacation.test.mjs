@@ -465,3 +465,129 @@ test("exclusion: new work for a vacationing rep is 400 REP_ON_VACATION; backdate
   await vacation.assertRepNotOnVacation("rep", { onOrAfterKey: "2026-11-30" });
   await vacation.assertRepNotOnVacation("rep2");
 });
+
+/* ----------------------------- vacation day counts ---------------------------- */
+// NOW = Riyadh 2026-12-08.
+
+const taken = async (...leaves) => {
+  reset();
+  db.requests = leaves;
+  return (await vacation.getVacationStatsMap(["rep"], { now: NOW, withHistory: true })).get("rep");
+};
+
+test("days: legacy leave counts its planned days, ignoring the backfill returnedAt", async () => {
+  // Nagham-style: 2026-10-29..2026-11-30 = 33 days, returnedAt = migration time (today)
+  const s = await taken(
+    leave({ leaveStartDate: d("2026-10-29"), leaveEndDate: d("2026-11-30"), leaveDaysCount: 33, returnedAt: NOW, returnSource: null }),
+  );
+  assert.equal(s.vacationDaysTaken, 33);
+  assert.equal(s.currentVacation, null);
+  assert.equal(s.history[0].state, "LEGACY");
+});
+
+test("days: legacy leave without leaveDaysCount falls back to end - start + 1", async () => {
+  const s = await taken(leave({ leaveStartDate: d("2026-11-01"), leaveEndDate: d("2026-11-10"), returnedAt: NOW }));
+  assert.equal(s.vacationDaysTaken, 10);
+});
+
+test("days: open leave mid-way is inclusive of today", async () => {
+  const s = await taken(leave({ leaveStartDate: d("2026-12-05"), leaveEndDate: d("2026-12-20"), leaveDaysCount: 16 }));
+  assert.equal(s.vacationDaysTaken, 4);
+  assert.deepEqual(s.currentVacation, { dayNumber: 4, plannedDays: 16, overdueDays: 0 });
+});
+
+test("days: open leave on its first and last day", async () => {
+  const first = await taken(leave({ leaveStartDate: d("2026-12-08"), leaveEndDate: d("2026-12-10"), leaveDaysCount: 3 }));
+  assert.deepEqual(first.currentVacation, { dayNumber: 1, plannedDays: 3, overdueDays: 0 });
+  const last = await taken(leave({ leaveStartDate: d("2026-12-06"), leaveEndDate: d("2026-12-08"), leaveDaysCount: 3 }));
+  assert.deepEqual(last.currentVacation, { dayNumber: 3, plannedDays: 3, overdueDays: 0 });
+});
+
+test("days: open overdue leave keeps counting and reports overdueDays", async () => {
+  const s = await taken(leave({ leaveStartDate: d("2026-12-01"), leaveEndDate: d("2026-12-05"), leaveDaysCount: 5 }));
+  assert.equal(s.vacationDaysTaken, 8);
+  assert.deepEqual(s.currentVacation, { dayNumber: 8, plannedDays: 5, overdueDays: 3 });
+});
+
+test("days: closed early return excludes the return day", async () => {
+  const s = await taken(
+    leave({ leaveStartDate: d("2026-11-01"), leaveEndDate: d("2026-11-20"), leaveDaysCount: 20, returnedAt: new Date("2026-11-06T10:00:00+03:00"), returnSource: "REQUEST" }),
+  );
+  assert.equal(s.vacationDaysTaken, 5); // Nov 1..5
+  assert.equal(s.history[0].state, "RETURNED_EARLY");
+  assert.equal(s.currentVacation, null);
+});
+
+test("days: closed late return counts past the planned end", async () => {
+  const s = await taken(
+    leave({ leaveStartDate: d("2026-11-01"), leaveEndDate: d("2026-11-10"), leaveDaysCount: 10, returnedAt: new Date("2026-11-14T10:00:00+03:00"), returnSource: "MANAGER_REACTIVATE" }),
+  );
+  assert.equal(s.vacationDaysTaken, 13); // Nov 1..13
+  assert.equal(s.history[0].state, "RETURNED");
+});
+
+test("days: return on the day after the end date is on time, return on the start date is 0", async () => {
+  const onTime = await taken(
+    leave({ leaveStartDate: d("2026-11-01"), leaveEndDate: d("2026-11-10"), returnedAt: new Date("2026-11-11T09:00:00+03:00"), returnSource: "REQUEST" }),
+  );
+  assert.equal(onTime.vacationDaysTaken, 10);
+  assert.equal(onTime.history[0].state, "RETURNED");
+  const sameDay = await taken(
+    leave({ leaveStartDate: d("2026-11-01"), leaveEndDate: d("2026-11-10"), returnedAt: new Date("2026-11-01T12:00:00+03:00"), returnSource: "REQUEST" }),
+  );
+  assert.equal(sameDay.vacationDaysTaken, 0);
+});
+
+test("days: future approved leave counts 0 and is Upcoming", async () => {
+  const s = await taken(leave({ leaveStartDate: d("2026-12-09"), leaveEndDate: d("2026-12-15"), leaveDaysCount: 7 }));
+  assert.equal(s.vacationDaysTaken, 0);
+  assert.equal(s.currentVacation, null);
+  assert.equal(s.history[0].state, "UPCOMING");
+});
+
+test("days: multiple leaves are summed; pending/rejected/other users are ignored", async () => {
+  const s = await taken(
+    leave({ id: "a", leaveStartDate: d("2026-10-29"), leaveEndDate: d("2026-11-30"), leaveDaysCount: 33, returnedAt: NOW }),
+    leave({ id: "b", leaveStartDate: d("2026-12-01"), leaveEndDate: d("2026-12-20"), leaveDaysCount: 20 }), // open: 8
+    leave({ id: "c", leaveStartDate: d("2027-01-01"), leaveEndDate: d("2027-01-05"), leaveDaysCount: 5 }), // future
+    leave({ id: "d", status: "PENDING" }),
+    leave({ id: "e", status: "REJECTED" }),
+    leave({ id: "f", userId: "rep2" }),
+  );
+  assert.equal(s.vacationDaysTaken, 41);
+  assert.equal(s.history.length, 3);
+  assert.deepEqual(s.history.map((h) => h.id), ["c", "b", "a"], "newest first");
+});
+
+test("days: reps with no leave get 0 / null (bulk map has an entry per id)", async () => {
+  reset();
+  db.requests = [leave()];
+  const map = await vacation.getVacationStatsMap(["rep", "rep2"], { now: NOW });
+  assert.equal(map.get("rep2").vacationDaysTaken, 0);
+  assert.equal(map.get("rep2").currentVacation, null);
+  assert.equal("history" in map.get("rep2"), false);
+});
+
+test("days: Riyadh midnight edge - 22:00Z is already the next Riyadh day", async () => {
+  reset();
+  db.requests = [leave({ leaveStartDate: d("2026-12-08"), leaveEndDate: d("2026-12-10"), leaveDaysCount: 3 })];
+  const late = new Date("2026-12-08T22:00:00Z"); // Riyadh 2026-12-09 01:00
+  const s = (await vacation.getVacationStatsMap(["rep"], { now: late })).get("rep");
+  assert.equal(s.vacationDaysTaken, 2);
+  // closed at 21:30Z on Nov 5 = Riyadh Nov 6 00:30 -> return day is Nov 6
+  const c = (await taken(
+    leave({ leaveStartDate: d("2026-11-01"), leaveEndDate: d("2026-11-20"), returnedAt: new Date("2026-11-05T21:30:00Z"), returnSource: "REQUEST" }),
+  ));
+  assert.equal(c.vacationDaysTaken, 5);
+});
+
+test("manager list attaches status + day counts without per-user queries", async () => {
+  reset();
+  db.requests = [leave({ leaveStartDate: d("2026-12-05"), leaveEndDate: d("2026-12-20"), leaveDaysCount: 16 })];
+  let calls = 0;
+  const orig = fake.request.findMany;
+  fake.request.findMany = async (a) => { calls++; return orig(a); };
+  await vacation.getVacationStatsMap(["rep", "rep2", "sup"], { now: NOW });
+  fake.request.findMany = orig;
+  assert.equal(calls, 1);
+});

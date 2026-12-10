@@ -25,6 +25,27 @@ export interface VacationStatus {
     status: "PENDING" | "APPROVED" | "REJECTED";
     response: string | null;
   } | null;
+  /** Manager HR/team lists only. Sum of approved-leave days actually taken. */
+  vacationDaysTaken?: number;
+  /** Present only while ON_VACATION (manager lists). */
+  currentVacation?: {
+    dayNumber: number;
+    plannedDays: number;
+    overdueDays: number;
+  } | null;
+  /** HR list only, newest first. */
+  history?: VacationHistoryItem[];
+}
+
+export interface VacationHistoryItem {
+  id: string;
+  leaveType: string | null;
+  startDate: string | null;
+  endDate: string | null;
+  plannedDays: number;
+  actualDays: number;
+  returnedDate: string | null;
+  state: "UPCOMING" | "ON_VACATION" | "RETURNED_EARLY" | "RETURNED" | "LEGACY";
 }
 
 export interface AuthUser {
