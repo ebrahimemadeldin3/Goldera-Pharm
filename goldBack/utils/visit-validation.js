@@ -248,3 +248,35 @@ export function assertVisitReschedulable(
     );
   }
 }
+
+// The rep UI never sends a visit type (the backend default is ROUTINE).
+export const REP_VISIT_TYPES = Object.freeze(["ROUTINE"]);
+
+/**
+ * Rules for a medical rep scheduling a visit (same past rule as rescheduling):
+ * no past date/time, and only the visit types the rep UI sends.
+ */
+export function assertRepCanScheduleVisit(
+  { date, time, visitType } = {},
+  now = new Date(),
+) {
+  if (
+    visitType !== undefined &&
+    visitType !== null &&
+    visitType !== "" &&
+    !REP_VISIT_TYPES.includes(String(visitType).toUpperCase())
+  )
+    throw new ApiError("Medical reps can only schedule routine visits", 400);
+
+  const dateKey = getSaudiDateKey(date);
+  if (!dateKey) throw new ApiError("Visit date must be a valid date", 400);
+  const nowSaudi = getCurrentSaudiDateTime(now);
+  const normalizedTime = validateVisitTime(time, { required: false });
+  if (
+    dateKey < nowSaudi.dateKey ||
+    (dateKey === nowSaudi.dateKey &&
+      normalizedTime &&
+      normalizedTime < nowSaudi.time)
+  )
+    throw new ApiError("Visits cannot be scheduled in the past", 400);
+}

@@ -269,3 +269,37 @@ test("00:30 Riyadh: the new day has started even though UTC is still the old day
   assert.equal(assertPastOrCurrentSaudiDateTime("2026-12-08", "00:15", now).dateKey, "2026-12-08");
   throwsStatus(() => assertPastOrCurrentSaudiDateTime("2026-12-08", "00:45", now), 400, /future/i);
 });
+
+/* ---------------- rep scheduling: no past dates, routine only ---------------- */
+import { assertRepCanScheduleVisit } from "../utils/visit-validation.js";
+
+const REP_NOW = new Date("2026-12-08T09:00:00+03:00"); // Riyadh 2026-12-08 09:00
+const repBad = (input, re) =>
+  assert.throws(() => assertRepCanScheduleVisit(input, REP_NOW), (e) => e.statusCode === 400 && (!re || re.test(e.message)));
+
+test("rep schedule: past date / earlier time today is 400", () => {
+  repBad({ date: "2026-12-07", time: "10:00" }, /past/);
+  repBad({ date: "2026-12-08", time: "08:59" }, /past/);
+  repBad({ date: "2026-12-07" }, /past/);
+  repBad({ date: "garbage", time: "10:00" });
+});
+
+test("rep schedule: today (later time) and future dates are accepted", () => {
+  assertRepCanScheduleVisit({ date: "2026-12-08", time: "09:00" }, REP_NOW);
+  assertRepCanScheduleVisit({ date: "2026-12-08", time: "17:30" }, REP_NOW);
+  assertRepCanScheduleVisit({ date: "2026-12-08" }, REP_NOW);
+  assertRepCanScheduleVisit({ date: "2027-01-01", time: "08:00", visitType: "ROUTINE" }, REP_NOW);
+});
+
+test("rep schedule: Riyadh midnight edge (21:30Z is already tomorrow)", () => {
+  const lateUtc = new Date("2026-12-08T21:30:00Z"); // Riyadh 2026-12-09 00:30
+  assert.throws(() => assertRepCanScheduleVisit({ date: "2026-12-08", time: "23:00" }, lateUtc), (e) => e.statusCode === 400);
+  assertRepCanScheduleVisit({ date: "2026-12-09", time: "10:00" }, lateUtc);
+});
+
+test("rep schedule: only routine visits (CHECK/COACHING/MANAGER/unknown are 400)", () => {
+  for (const visitType of ["CHECK", "COACHING", "MANAGER", "FOLLOW_UP", "BOGUS", "check"])
+    repBad({ date: "2027-01-01", time: "10:00", visitType }, /routine/);
+  for (const visitType of [undefined, null, "", "routine"])
+    assertRepCanScheduleVisit({ date: "2027-01-01", time: "10:00", visitType }, REP_NOW);
+});

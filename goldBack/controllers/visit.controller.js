@@ -12,6 +12,7 @@ import {
 import { MAX_BACKDATE_DAYS } from "../config/index.js";
 import {
   assertManagerRepForHistoricalVisit,
+  assertRepCanScheduleVisit,
   assertPastOrCurrentSaudiDateTime,
   assertVisitReschedulable,
   assertWithinBackdateLimit,
@@ -116,6 +117,8 @@ const scheduleVisit = async (req, res, next) => {
     }
 
     validDate(date, "Visit date");
+    if (req.user.role === "MEDICAL_REP")
+      assertRepCanScheduleVisit({ date, time, visitType });
     // New or future work for a rep on vacation is blocked; a visit dated before
     // the vacation started is still allowed.
     if (targetUserId !== req.user.id)
