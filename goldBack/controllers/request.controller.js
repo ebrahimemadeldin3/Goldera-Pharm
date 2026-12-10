@@ -377,7 +377,7 @@ const createRequest = async (req, res, next) => {
     const data = await prisma.request.create({
       data: {
         title,
-        description,
+        description: cleanDescription,
         subject,
         type,
         urgency,
