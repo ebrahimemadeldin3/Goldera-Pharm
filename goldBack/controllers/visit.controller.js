@@ -23,6 +23,7 @@ import {
 } from "../utils/visit-validation.js";
 import { getSaudiDayBounds } from "../utils/working-week.js";
 import { assertRepNotOnVacation } from "../utils/vacation.js";
+import { logError } from "../utils/logger.js";
 
 async function resolveAccompanyingManager(companionType, accompanyingManagerId) {
   const selection = validateCompanionSelection(
@@ -158,7 +159,7 @@ const scheduleVisit = async (req, res, next) => {
       data: data,
     });
   } catch (error) {
-    console.error(error);
+    logError(error);
     next(error);
   }
 };
@@ -298,7 +299,7 @@ const addHistoricalVisit = async (req, res, next) => {
       data: result,
     });
   } catch (error) {
-    console.error(error);
+    logError(error);
     next(error);
   }
 };
@@ -385,7 +386,7 @@ const getVisits = async (req, res, next) => {
     });
   } catch (error) {
     // Route the error to your global error middleware
-    console.error(error);
+    logError(error);
     next(error);
   }
 };
@@ -462,7 +463,7 @@ const getAllVisits = async (req, res, next) => {
     });
   } catch (error) {
     // Route the error to your global error middleware
-    console.error(error);
+    logError(error);
     next(error);
   }
 };
@@ -560,7 +561,7 @@ const addVisitReports = async (req, res, next) => {
       data: report,
     });
   } catch (error) {
-    console.error(error);
+    logError(error);
     next(error);
   }
 };
@@ -634,7 +635,7 @@ const getMyVisitReports = async (req, res, next) => {
     });
   } catch (error) {
     // Route the error to your global error middleware
-    console.error(error);
+    logError(error);
     next(error);
   }
 };
@@ -722,7 +723,7 @@ const getAllVisitReports = async (req, res, next) => {
     });
   } catch (error) {
     // Route the error to your global error middleware
-    console.error(error);
+    logError(error);
     next(error);
   }
 };
@@ -813,7 +814,7 @@ const updateVisit = async (req, res, next) => {
       data: data,
     });
   } catch (error) {
-    console.error(error);
+    logError(error);
     next(error);
   }
 };
@@ -839,7 +840,7 @@ const getAvailableManagers = async (req, res, next) => {
       data: managers,
     });
   } catch (error) {
-    console.error(error);
+    logError(error);
     next(error);
   }
 };

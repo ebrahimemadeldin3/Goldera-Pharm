@@ -3,11 +3,16 @@ import dotenv from "dotenv";
 dotenv.config();
 
 const PORT = process.env.PORT || 5050;
-const CLIENT_URL = process.env.CLIENT_URL || "/";
 const MANAGER_EMAIL = process.env.MANAGER_EMAIL || "";
 const MANAGER_PASSWORD = process.env.MANAGER_PASSWORD || "";
 const DATABASE_URL = process.env.DATABASE_URL || "";
 const NODE_ENV = process.env.NODE_ENV || "development";
+// Allowed browser origin for CORS. Required in production (an unset value would
+// silently misconfigure CORS); local development falls back to the Next dev server.
+const CLIENT_URL =
+  process.env.CLIENT_URL || (NODE_ENV === "production" ? "" : "http://localhost:3000");
+if (NODE_ENV === "production" && !CLIENT_URL)
+  throw new Error("CLIENT_URL must be set when NODE_ENV=production");
 const JWT_ACCESS_SECRET_KEY = process.env.JWT_ACCESS_SECRET_KEY || "";
 const JWT_ACCESS_EXPIRE_TIME = process.env.JWT_ACCESS_EXPIRE_TIME || "";
 const CLOUDINARY_CLOUD_NAME = process.env.CLOUDINARY_CLOUD_NAME;

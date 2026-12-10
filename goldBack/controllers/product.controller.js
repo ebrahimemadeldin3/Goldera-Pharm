@@ -7,6 +7,7 @@ import {
   uploadImageToCloudinary,
 } from "../utils/cloudinary.js";
 import { validateAndDetectImageFile } from "../utils/fileValidator.js";
+import { logError } from "../utils/logger.js";
 
 const productStatusWhere = (status) => {
   if (status === undefined || status === "" || status === "active") {
@@ -124,7 +125,7 @@ const addProduct = async (req, res, next) => {
     if (uploadedImage?.public_id) {
       await removeImageFromCloudinary(uploadedImage.public_id);
     }
-    console.error(error);
+    logError(error);
     next(error);
   }
 };
@@ -174,7 +175,7 @@ const getAllProducts = async (req, res, next) => {
       data: products,
     });
   } catch (error) {
-    console.error(error);
+    logError(error);
     next(error);
   }
 };
@@ -250,7 +251,7 @@ const updateProduct = async (req, res, next) => {
     if (uploadedImage?.public_id) {
       await removeImageFromCloudinary(uploadedImage.public_id);
     }
-    console.error(error);
+    logError(error);
     next(error);
   }
 };

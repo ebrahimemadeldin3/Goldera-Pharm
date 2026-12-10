@@ -2,6 +2,7 @@ import JWT from "jsonwebtoken";
 import { prisma } from "../config/db.js";
 import { JWT_ACCESS_SECRET_KEY } from "../config/index.js";
 import { ApiError } from "../utils/apiError.js";
+import { logError } from "../utils/logger.js";
 import {
   getVacationStatus,
   isRouteAllowedOnVacation,
@@ -91,6 +92,7 @@ const guard = async (req, res, next) => {
     next();
   } catch (error) {
     // Database or other unexpected failure: not an authentication problem.
+    logError("Auth guard", error);
     return next(error);
   }
 };

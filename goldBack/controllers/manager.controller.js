@@ -16,6 +16,7 @@ import {
   getVacationStatusMap,
   getVacationStatsMap,
 } from "../utils/vacation.js";
+import { logError } from "../utils/logger.js";
 
 // Attach `vacation` to each user (reps only; everyone else is always ACTIVE).
 // Status + day counts come from two bulk queries (no per-user queries).
@@ -368,7 +369,7 @@ const getAllUsers = async (req, res, next) => {
       data: await withVacation(users, { withHistory: true }),
     });
   } catch (error) {
-    console.error(error);
+    logError(error);
     next(error);
   }
 };
@@ -554,7 +555,7 @@ const updateOneUserById = async (req, res, next) => {
       data: userData,
     });
   } catch (error) {
-    console.error(error);
+    logError(error);
     next(new ApiError(`Update User Error`, 500));
   }
 };
@@ -634,7 +635,7 @@ const getManagerTeam = async (req, res, next) => {
       data: await withVacation(team),
     });
   } catch (err) {
-    console.error(err);
+    logError(err);
     return next(err);
   }
 };
@@ -709,7 +710,7 @@ const getTeamRequests = async (req, res, next) => {
       data,
     });
   } catch (error) {
-    console.error(error);
+    logError(error);
     next(error);
   }
 };

@@ -1,6 +1,7 @@
 import { prisma } from "../config/db.js";
 import { ApiError } from "../utils/apiError.js";
 import { ApiFeatures, paginationResults } from "../utils/apiFeatures.js";
+import { logError } from "../utils/logger.js";
 
 const getRepDetails = async (req, res, next) => {
   try {
@@ -17,7 +18,7 @@ const getRepDetails = async (req, res, next) => {
       data: rep,
     });
   } catch (err) {
-    console.error(err);
+    logError(err);
     return next(new ApiError(`Get Rep Details Error: ${err}`));
   }
 };
@@ -56,7 +57,7 @@ const getSupervisorTeam = async (req, res, next) => {
       data: team,
     });
   } catch (err) {
-    console.error(err);
+    logError(err);
     return next(new ApiError(`Get Supervisor Team Error: ${err}`));
   }
 };
@@ -109,7 +110,7 @@ const getTeamRequests = async (req, res, next) => {
       data,
     });
   } catch (error) {
-    console.error(error);
+    logError(error);
     next(error);
   }
 };

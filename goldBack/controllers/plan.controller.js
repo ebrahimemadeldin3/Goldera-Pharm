@@ -15,6 +15,7 @@ import {
   toSaudiDateTime,
 } from "../utils/working-week.js";
 import { assertRepNotOnVacation } from "../utils/vacation.js";
+import { logError } from "../utils/logger.js";
 
 // Plans Controllers
 const createPlan = async (req, res, next) => {
@@ -167,7 +168,7 @@ const getOnePlan = async (req, res, next) => {
       data: data,
     });
   } catch (error) {
-    console.error(error);
+    logError(error);
     next(new ApiError("Plan not found", 404));
   }
 };
@@ -206,7 +207,7 @@ const getMyPlans = async (req, res, next) => {
       data: data,
     });
   } catch (error) {
-    console.error(error);
+    logError(error);
     next(error);
   }
 };
@@ -248,7 +249,7 @@ const getAllPlans = async (req, res, next) => {
       data: data,
     });
   } catch (error) {
-    console.error(error);
+    logError(error);
     next(error);
   }
 };
@@ -310,7 +311,7 @@ const getPlansMGMT = async (req, res, next) => {
       },
     });
   } catch (error) {
-    console.error(error);
+    logError(error);
     next(error);
   }
 };

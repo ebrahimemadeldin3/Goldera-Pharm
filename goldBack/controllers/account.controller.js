@@ -1,6 +1,7 @@
 import { prisma } from "../config/db.js";
 import { ApiError } from "../utils/apiError.js";
 import { text } from "../utils/validation.js";
+import { logError } from "../utils/logger.js";
 
 const addAccount = async (req, res, next) => {
   try {
@@ -37,7 +38,7 @@ const addAccount = async (req, res, next) => {
       data: account,
     });
   } catch (error) {
-    console.error(error);
+    logError(error);
     next(error);
   }
 };
@@ -79,7 +80,7 @@ const getAllAccounts = async (req, res, next) => {
       data: accounts,
     });
   } catch (error) {
-    console.error(error);
+    logError(error);
     next(error);
   }
 };

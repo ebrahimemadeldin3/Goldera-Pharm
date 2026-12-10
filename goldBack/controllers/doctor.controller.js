@@ -10,6 +10,7 @@ import {
   mapMarketingDoctorOption,
   validateMarketingDoctorQuery,
 } from "../utils/marketing-doctors.js";
+import { logError } from "../utils/logger.js";
 
 // Add new doctor
 const addNewDoctor = async (req, res, next) => {
@@ -157,7 +158,7 @@ const getAllDoctors = async (req, res, next) => {
       data: doctors,
     });
   } catch (error) {
-    console.error(error);
+    logError(error);
     next(error);
   }
 };
@@ -333,7 +334,7 @@ const addDoctorByCSV = async (req, res, next) => {
       });
 
       await fs.unlink(req.file.path).catch((err) => {
-        console.error("Failed to delete file:", err);
+        logError("Failed to delete file", err);
       });
     }
 
@@ -391,7 +392,7 @@ const addDoctorByCSV = async (req, res, next) => {
       errors: [],
     });
   } catch (error) {
-    console.error(error);
+    logError(error);
     next(error);
   } finally {
     if (req.file?.path) await fs.unlink(req.file.path).catch(() => {});
@@ -527,7 +528,7 @@ const getMarketingDoctorsLookup = async (req, res, next) => {
       facilities,
     });
   } catch (error) {
-    console.error(error);
+    logError(error);
     next(error);
   }
 };

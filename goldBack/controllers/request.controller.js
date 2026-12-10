@@ -16,6 +16,7 @@ import {
   getVacationStatus,
   validateLeaveDates,
 } from "../utils/vacation.js";
+import { logError } from "../utils/logger.js";
 
 const LEAVE_LINK_SELECT = {
   id: true,
@@ -113,7 +114,7 @@ const getMyRequests = async (req, res, next) => {
       data: data,
     });
   } catch (error) {
-    console.error(error);
+    logError(error);
     next(error);
   }
 };
@@ -422,7 +423,7 @@ const createRequest = async (req, res, next) => {
         ),
       );
     }
-    console.error(error);
+    logError(error);
     next(error);
   }
 };
@@ -573,7 +574,7 @@ const updateRequest = async (req, res, next) => {
       data: updatedRequest,
     });
   } catch (error) {
-    console.error(error);
+    logError(error);
     next(error);
   }
 };

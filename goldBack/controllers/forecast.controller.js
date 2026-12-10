@@ -9,6 +9,7 @@ import {
   normalizeForecastPeriodType,
 } from "../utils/validation.js";
 import { computeForecastCardSummary } from "../utils/forecast-summary.js";
+import { logError } from "../utils/logger.js";
 
 const normalizeTerritory = (value) =>
   String(value || "")
@@ -195,7 +196,7 @@ const createForecast = async (req, res, next) => {
       data: forecast,
     });
   } catch (err) {
-    console.error(err);
+    logError(err);
     return next(err);
   }
 };
@@ -315,7 +316,7 @@ const getForecasts = async (req, res, next) => {
       data: enrichedForecasts,
     });
   } catch (err) {
-    console.error(err);
+    logError(err);
     return next(err);
   }
 };
@@ -452,7 +453,7 @@ const getAllForecasts = async (req, res, next) => {
       data: enrichedForecasts,
     });
   } catch (err) {
-    console.error(err);
+    logError(err);
     return next(err);
   }
 };
@@ -513,7 +514,7 @@ const updateForecast = async (req, res, next) => {
       data: forecast,
     });
   } catch (err) {
-    console.error(err);
+    logError(err);
     return next(err);
   }
 };

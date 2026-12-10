@@ -1,5 +1,6 @@
 import { prisma } from "../config/db.js";
 import { ApiError } from "../utils/apiError.js";
+import { logError } from "../utils/logger.js";
 
 const getCurrentRep = async (req, res, next) => {
   try {
@@ -47,7 +48,7 @@ const getCurrentRep = async (req, res, next) => {
       data: { ...rep, vacation: req.vacation ?? null },
     });
   } catch (error) {
-    console.error(error);
+    logError(error);
     next(new ApiError("Failed to fetch rep profile", 500));
   }
 };

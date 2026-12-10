@@ -10,6 +10,7 @@ import {
   userScope,
   canManageUser,
 } from "../utils/validation.js";
+import { logError } from "../utils/logger.js";
 
 const DAY_MS = 86400000;
 
@@ -223,7 +224,7 @@ const addSale = async (req, res, next) => {
 
     // Optional: delete the uploaded file after processing
     await fs.unlink(req.file.path).catch((err) => {
-      console.error("Failed to delete file:", err);
+      logError("Failed to delete file", err);
     });
 
     res.status(201).json({
@@ -232,7 +233,7 @@ const addSale = async (req, res, next) => {
       data: sale,
     });
   } catch (error) {
-    console.error(error);
+    logError(error);
     next(error);
   } finally {
     if (req.file?.path) await fs.unlink(req.file.path).catch(() => {});
@@ -284,7 +285,7 @@ const getAllSales = async (req, res, next) => {
       data: sales,
     });
   } catch (error) {
-    console.error("Sales Fetch Error:", error);
+    logError("Sales Fetch Error", error);
     next(error);
   }
 };
@@ -338,7 +339,7 @@ const getRepsSales = async (req, res, next) => {
       data: sales,
     });
   } catch (error) {
-    console.error(error);
+    logError(error);
     next(error);
   }
 };
@@ -395,7 +396,7 @@ const getRepsSalesByRepId = async (req, res, next) => {
       data: sales,
     });
   } catch (error) {
-    console.error(error);
+    logError(error);
     next(error);
   }
 };

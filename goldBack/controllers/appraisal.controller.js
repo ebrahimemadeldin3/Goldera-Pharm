@@ -18,6 +18,7 @@ import {
   validateCriteriaScores,
   validateCriterionComments,
 } from "../utils/appraisal-validation.js";
+import { logError } from "../utils/logger.js";
 
 const personSelect = { id: true, name: true, email: true };
 
@@ -158,7 +159,7 @@ const addAppraisal = async (req, res, next) => {
       data: serializeAppraisal(appraisal),
     });
   } catch (error) {
-    console.error(error);
+    logError(error);
     next(error);
   }
 };
@@ -287,7 +288,7 @@ const getAppraisals = async (req, res, next) => {
       data: data.map(serializeAppraisal),
     });
   } catch (error) {
-    console.error(error);
+    logError(error);
     next(error);
   }
 };

@@ -1,6 +1,7 @@
 import { prisma } from "../config/db.js";
 import { ApiError } from "../utils/apiError.js";
 import { userScope } from "../utils/validation.js";
+import { logError } from "../utils/logger.js";
 
 // Get Reps Dashboard
 const getRepsDashboard = async (req, res, next) => {
@@ -121,7 +122,7 @@ const getRepsDashboard = async (req, res, next) => {
       },
     });
   } catch (error) {
-    console.error(error);
+    logError(error);
     next(new ApiError("Error fetching dashboard data", 500));
   }
 };
@@ -240,7 +241,7 @@ const getManagersDashboard = async (req, res, next) => {
       },
     });
   } catch (error) {
-    console.error(error);
+    logError(error);
     next(new ApiError("Error fetching manager dashboard data", 500));
   }
 };

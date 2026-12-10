@@ -5,6 +5,7 @@ import {
   removeImageFromCloudinary,
   uploadImageToCloudinary,
 } from "../utils/cloudinary.js";
+import { logError } from "../utils/logger.js";
 
 // Profile Controllers
 const getProfile = async (req, res) => {
@@ -94,7 +95,7 @@ const uploadProfileImage = async (req, res, next) => {
       data: data,
     });
   } catch (error) {
-    console.error(error);
+    logError(error);
     next(new ApiError(`Upload Profile Image Error: ${error}`, 500));
   }
 };
@@ -122,7 +123,7 @@ const removeProfileImage = async (req, res, next) => {
       data: data,
     });
   } catch (error) {
-    console.error(error);
+    logError(error);
     next(new ApiError(`Remove Profile Image Error: ${error}`, 500));
   }
 };

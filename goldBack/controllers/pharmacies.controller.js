@@ -2,6 +2,7 @@ import { prisma } from "../config/db.js";
 import { ApiError } from "../utils/apiError.js";
 import { ApiFeatures, paginationResults } from "../utils/apiFeatures.js";
 import { text } from "../utils/validation.js";
+import { logError } from "../utils/logger.js";
 
 const addPharmacy = async (req, res, next) => {
   try {
@@ -32,7 +33,7 @@ const addPharmacy = async (req, res, next) => {
       data: pharmacy,
     });
   } catch (error) {
-    console.error(error);
+    logError(error);
     next(error);
   }
 };
@@ -87,7 +88,7 @@ const getAllPharmacies = async (req, res, next) => {
       data: pharmacies,
     });
   } catch (error) {
-    console.error(error);
+    logError(error);
     next(error);
   }
 };

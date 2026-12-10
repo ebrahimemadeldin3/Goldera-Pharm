@@ -11,6 +11,7 @@ import {
   validateCoachingReportBody,
 } from "../utils/coaching-validation.js";
 import { assertRepNotOnVacation } from "../utils/vacation.js";
+import { logError } from "../utils/logger.js";
 
 const doctorSelect = {
   id: true,
@@ -102,7 +103,7 @@ const addCoachingReport = async (req, res, next) => {
       data: serializeCoachingReport(created),
     });
   } catch (error) {
-    console.error(error);
+    logError(error);
     next(error);
   }
 };
@@ -170,7 +171,7 @@ const responseToCoachingReport = async (req, res, next) => {
       data: data,
     });
   } catch (error) {
-    console.error(error);
+    logError(error);
     next(error);
   }
 };
@@ -227,7 +228,7 @@ async function listCoachingReports(req, res, next, scope) {
       data: data.map(serializeCoachingReport),
     });
   } catch (error) {
-    console.error(error);
+    logError(error);
     next(error);
   }
 }
