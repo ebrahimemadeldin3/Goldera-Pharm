@@ -1,7 +1,13 @@
 import { prisma } from "../config/db.js";
 import { ApiError } from "../utils/apiError.js";
 import { ApiFeatures, paginationResults } from "../utils/apiFeatures.js";
-import { date, number, userScope, canManageUser } from "../utils/validation.js";
+import {
+  date,
+  number,
+  userScope,
+  canManageUser,
+  normalizeForecastPeriodType,
+} from "../utils/validation.js";
 import { computeForecastCardSummary } from "../utils/forecast-summary.js";
 
 const normalizeTerritory = (value) =>
@@ -20,6 +26,7 @@ const createForecast = async (req, res, next) => {
   } = req.body;
 
   try {
+    const normalizedPeriodType = normalizeForecastPeriodType(periodType);
     const targetType = rawTargetType
       ? String(rawTargetType).trim().toUpperCase()
       : "DOCTOR";
@@ -140,7 +147,7 @@ const createForecast = async (req, res, next) => {
     const forecast = await prisma.forecast.create({
       data: {
         targetType,
-        periodType,
+        periodType: normalizedPeriodType,
         periodDate: date(periodDate, "Forecast period"),
         productForecasts: productForecasts.map((item) => {
           const resolvedProductId =

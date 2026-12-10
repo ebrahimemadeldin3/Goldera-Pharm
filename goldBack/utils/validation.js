@@ -50,3 +50,15 @@ export function canManageUser(actor, user) {
       (actor.role === "SUPERVISOR" && user.supervisorId === actor.id))
   );
 }
+
+export const FORECAST_PERIOD_TYPES = Object.freeze(["Monthly", "Quarterly"]);
+
+/** The UI sends "Monthly" / "Quarterly"; accept any casing, store the canonical form. */
+export function normalizeForecastPeriodType(value) {
+  const match = FORECAST_PERIOD_TYPES.find(
+    (type) => typeof value === "string" && type.toLowerCase() === value.trim().toLowerCase(),
+  );
+  if (!match)
+    throw new ApiError("Forecast period must be Monthly or Quarterly", 400);
+  return match;
+}
