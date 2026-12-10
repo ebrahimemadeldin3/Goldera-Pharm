@@ -65,7 +65,11 @@ export async function logoutAction() {
 export async function getCurrentUser(): Promise<{ data: AuthUser } | null> {
   try {
     return await apiFetch<{ data: AuthUser }>("/api/profiles");
-  } catch {
+  } catch (error) {
+    // Let session-ending redirects (cookie cleanup) through; anything else = signed out.
+    const digest = (error as { digest?: unknown })?.digest;
+    if (typeof digest === "string" && digest.startsWith("NEXT_REDIRECT"))
+      throw error;
     return null;
   }
 }
